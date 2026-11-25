@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app/home_shell.dart';
 import '../controllers/auth_controller.dart';
+import '../core/sync/sync_providers.dart';
 import '../design/brand_logo.dart';
-import '../features/library/presentation/library_screen.dart';
 import '../features/social/data/social_models.dart';
 import '../features/social/data/social_providers.dart';
 import '../features/social/presentation/choose_username_screen.dart';
@@ -14,7 +15,7 @@ class AuthGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(firebaseReadyProvider)) return const LibraryScreen();
+    if (!ref.watch(firebaseReadyProvider)) return const HomeShell();
     final user = ref.watch(authUserProvider);
     return user.when(
       loading: () => const BrandLoading(),
@@ -32,6 +33,8 @@ class _ProfileGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Keep the library syncing with the cloud while signed in.
+    ref.watch(syncEngineProvider);
     if (ref.watch(signupInProgressProvider)) {
       return const BrandLoading(message: 'Setting up your profile…');
     }
@@ -41,7 +44,7 @@ class _ProfileGate extends ConsumerWidget {
       ProfileStatus.missing => ChooseUsernameScreen(
         onSignOut: () => AuthController().logout(),
       ),
-      ProfileStatus.ready || ProfileStatus.unavailable => const LibraryScreen(),
+      ProfileStatus.ready || ProfileStatus.unavailable => const HomeShell(),
     };
   }
 }

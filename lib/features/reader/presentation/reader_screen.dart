@@ -14,8 +14,10 @@ import '../../../design/brutal_widgets.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/settings_providers.dart';
 import '../../achievements/data/achievement_service.dart';
+import '../../dictionary/dictionary_providers.dart' show packStoreProvider;
 import '../../dictionary/dictionary_view.dart';
 import '../../social/data/social_providers.dart';
+import '../../social/presentation/share_quote_sheet.dart';
 import '../data/reader_bridge.dart';
 import '../domain/reader_palette.dart';
 import '../domain/reading_session_tracker.dart';
@@ -57,6 +59,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   ReaderLocation? _location;
   List<TocItem> _toc = const [];
   ReaderSelection? _selection;
+
+  /// The EPUB's dc:language, for dictionary lookups.
+  String? _bookLanguage;
   bool _chromeVisible = false;
   double? _scrubValue;
 
@@ -68,17 +73,23 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   final _search = ReaderSearchController();
   Timer? _saveTimer;
   bool _finishedAnnounced = false;
+  bool _halfwayAnnounced = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _finishedAnnounced = widget.book.isFinished;
+    _halfwayAnnounced = widget.book.progressPercent >= 50;
     _prepare();
   }
 
+  /// Books restored from the cloud may have no file on this device; the
+  /// book screen offers to download or import it before opening.
   bool get _supported =>
-      readerSupported && !widget.book.filePath.startsWith('web://');
+      readerSupported &&
+      widget.book.filePath != null &&
+      !widget.book.filePath!.startsWith('web://');
 
   Future<void> _prepare() async {
     if (!_supported) return;
@@ -121,7 +132,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           contentType: entry.value.$2,
         );
       }
-      _server = await ReaderServer.start(_book.filePath, assets: loaded);
+      final filePath = _book.filePath;
+      if (filePath == null) {
+        throw StateError('This book is not on this device.');
+      }
+      _server = await ReaderServer.start(filePath, assets: loaded);
       _applyDeviceSettings(ref.read(settingsProvider));
       if (mounted) setState(() {});
     } catch (exception) {
@@ -214,6 +229,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       case 'ready':
         setState(() => _ready = true);
         _tracker.resume(DateTime.now(), percent: _percent);
+        // Unpack the bundled dictionary now so the first lookup is instant.
+        unawaited(
+          ref
+              .read(packStoreProvider.future)
+              .then((store) => store.english())
+              .then((_) {}, onError: (Object _) {}),
+        );
+      case 'metadata':
+        _bookLanguage = ReaderMetadata.fromJson(payload).language;
       case 'relocated':
         final location = ReaderLocation.fromJson(payload);
         setState(() {
@@ -222,6 +246,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         });
         _tracker.signal(DateTime.now(), percent: _percent);
         _schedulePositionSave();
+        final percentage = location.percentage;
+        if (!_halfwayAnnounced &&
+            percentage != null &&
+            percentage >= 0.5 &&
+            percentage < 0.95) {
+          _halfwayAnnounced = true;
+          unawaited(ref.read(socialActivityProvider).bookHalfway(_book));
+        }
         if (location.reachedEnd && !_finishedAnnounced) {
           _finishedAnnounced = true;
           _persistPosition();
@@ -390,17 +422,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         updatedAt: now,
       ),
     );
-    final highlight = Highlight(
-      id: id,
-      bookId: _book.id,
-      cfiRange: selection.cfiRange,
-      selectedText: selection.text,
-      color: color,
-      note: note?.trim().isEmpty ?? true ? null : note!.trim(),
-      chapterTitle: selection.chapterTitle,
-      createdAt: now,
-      updatedAt: now,
-    );
+    final highlight = await database.getHighlight(id);
+    if (highlight == null) return null;
     _highlights[id] = highlight;
     await _send('addHighlight', _highlightArgs(highlight));
     if (mounted) unawaited(checkAchievements(ref));
@@ -465,7 +488,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         _highlights.remove(highlight.id);
         await _send('removeHighlight', {'cfiRange': highlight.cfiRange});
       },
-      onDefine: (word) => showDictionarySheet(context, word),
+      onDefine: (word) => showDictionarySheet(context, (
+        word: word,
+        bookId: _book.id,
+        language: _bookLanguage,
+      )),
+      onShare: () => shareHighlightAsQuote(
+        context,
+        ref,
+        book: _book,
+        highlight: _highlights[highlight.id] ?? highlight,
+      ),
     );
   }
 
@@ -560,15 +593,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           if (!didPop && _selection != null) _clearSelection();
         },
         child: Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              surfaceContainerLow: palette.panel,
-              onSurface: palette.foreground,
-              onSurfaceVariant: palette.muted,
-              brightness: palette.isDark ? Brightness.dark : Brightness.light,
-            ),
-            iconTheme: IconThemeData(color: palette.foreground),
-          ),
+          data: palette.theme(),
           child: Scaffold(
             backgroundColor: palette.background,
             body: SafeArea(
@@ -612,8 +637,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                     _clearSelection();
                                     _openSearch(text);
                                   },
+                                  bookId: _book.id,
+                                  bookLanguage: _bookLanguage,
                                   onDefine: (word) =>
-                                      showDictionarySheet(context, word),
+                                      showDictionarySheet(context, (
+                                        word: word,
+                                        bookId: _book.id,
+                                        language:
+                                            _selection?.language ??
+                                            _bookLanguage,
+                                      )),
                                   onClose: _clearSelection,
                                 ),
                               ),

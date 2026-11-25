@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../app/home_shell.dart';
 import '../../../core/db/app_database.dart';
+import '../../../core/sync/cloud_settings.dart';
 import '../../../design/book_cover.dart';
 import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
@@ -10,8 +11,8 @@ import '../../../providers/app_providers.dart';
 import '../../../screens/settings_screen.dart';
 import '../../achievements/data/achievement_service.dart';
 import '../../book_detail/presentation/book_detail_screen.dart';
+import '../../discover/presentation/import_files_flow.dart';
 import '../../reader/presentation/reader_screen.dart';
-import '../../social/presentation/friends_screen.dart';
 import '../../stats/presentation/stats_screen.dart';
 
 enum _Shelf { all, wantToRead, currentlyReading, finished }
@@ -24,20 +25,18 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  /// Layout preference, kept in the account's cloud settings.
   static const _gridKey = 'library_grid';
 
   _Shelf shelf = _Shelf.all;
-  bool grid = true;
   bool importing = false;
   String query = '';
+
+  bool get grid => ref.watch(cloudSettingsProvider).get<bool>(_gridKey) ?? true;
 
   @override
   void initState() {
     super.initState();
-    SharedPreferences.getInstance().then((preferences) {
-      final saved = preferences.getBool(_gridKey);
-      if (saved != null && mounted) setState(() => grid = saved);
-    });
     // Award badges earned before this version tracked them (e.g. books that
     // were already finished), without a burst of notifications.
     WidgetsBinding.instance.addPostFrameCallback(
@@ -45,17 +44,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Future<void> _toggleLayout() async {
-    setState(() => grid = !grid);
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setBool(_gridKey, grid);
-  }
+  void _toggleLayout() =>
+      ref.read(cloudSettingsProvider.notifier).set(_gridKey, !grid);
 
   Future<void> _import() async {
     setState(() => importing = true);
     try {
       final service = await ref.read(importServiceProvider.future);
-      final results = await service.pickAndImport();
+      if (!mounted) return;
+      final results = await pickAndImportBooks(context, service);
       if (!mounted || results.isEmpty) return;
       final duplicates = results.where((result) => result.duplicate).length;
       final added = results.length - duplicates;
@@ -119,11 +116,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             icon: Icon(grid ? Icons.view_list_outlined : Icons.grid_view),
           ),
           IconButton(
-            tooltip: 'Friends',
-            onPressed: () => _push(const FriendsScreen()),
-            icon: const Icon(Icons.people_outline),
-          ),
-          IconButton(
             tooltip: 'Reading stats and badges',
             onPressed: () => _push(const StatsScreen()),
             icon: const Icon(Icons.insights_outlined),
@@ -167,10 +159,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             return EmptyState(
               icon: Icons.local_library_outlined,
               title: 'Your library is empty',
-              message: 'Add an EPUB from your device to start reading.',
-              action: BrutalPressable(
-                onPressed: importing ? null : _import,
-                child: const Text('Add your first book'),
+              message:
+                  'Download a free classic, or add an EPUB or PDF from '
+                  'your device.',
+              action: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  BrutalPressable(
+                    onPressed: () => ref.read(homeTabProvider.notifier).state =
+                        HomeTab.discover,
+                    child: const Text('Browse free books'),
+                  ),
+                  BrutalPressable(
+                    backgroundColor: Theme.of(context).colorScheme.surface,
+                    foregroundColor: Theme.of(context).colorScheme.onSurface,
+                    onPressed: importing ? null : _import,
+                    child: const Text('Add from device'),
+                  ),
+                ],
               ),
             );
           }
@@ -208,7 +216,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                     child: _ContinueReading(
                       book: continueBook,
-                      onOpen: () => _push(ReaderScreen(book: continueBook)),
+                      onOpen: () => _push(
+                        continueBook.filePath == null
+                            ? BookDetailScreen(book: continueBook)
+                            : ReaderScreen(book: continueBook),
+                      ),
                     ),
                   ),
                 ),
@@ -380,6 +392,10 @@ class _BookTile extends StatelessWidget {
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 8),
+        if (book.filePath == null) ...[
+          const NotOnDeviceTag(),
+          const SizedBox(height: 6),
+        ],
         if (book.isFinished)
           Row(
             children: [
@@ -405,18 +421,23 @@ class _BookTile extends StatelessWidget {
     );
     return Semantics(
       button: true,
-      label: '${book.title} by ${book.author}',
+      label:
+          '${book.title} by ${book.author}'
+          '${book.filePath == null ? ', not on this device' : ''}',
       child: InkWell(
         onTap: onTap,
         borderRadius: BrutalTokens.smallBorderRadius,
         child: compact
             ? Row(
                 children: [
-                  BookCover(
-                    title: book.title,
-                    coverPath: book.coverPath,
-                    width: 64,
-                    height: 94,
+                  Opacity(
+                    opacity: book.filePath == null ? 0.55 : 1,
+                    child: BookCover(
+                      title: book.title,
+                      coverPath: book.coverPath,
+                      width: 64,
+                      height: 94,
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(child: details),
@@ -426,10 +447,13 @@ class _BookTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: BookCover(
-                      title: book.title,
-                      coverPath: book.coverPath,
-                      width: double.infinity,
+                    child: Opacity(
+                      opacity: book.filePath == null ? 0.55 : 1,
+                      child: BookCover(
+                        title: book.title,
+                        coverPath: book.coverPath,
+                        width: double.infinity,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),

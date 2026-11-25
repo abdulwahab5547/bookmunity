@@ -4,16 +4,40 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 
 import '../db/app_database.dart';
 import 'epub_metadata_extractor.dart';
 import 'import_storage.dart';
+import 'pdf/pdf_to_epub_converter.dart';
+
+export 'pdf/pdf_to_epub_converter.dart'
+    show
+        PdfConversionCancelToken,
+        PdfConversionCancelled,
+        PdfConversionProgress;
 
 class ImportResult {
-  const ImportResult({required this.title, required this.duplicate});
+  const ImportResult({
+    required this.title,
+    required this.duplicate,
+    this.reattached = false,
+    this.bookId,
+    this.scannedPdf = false,
+  });
 
   final String title;
   final bool duplicate;
+
+  /// The library row now holding the book, e.g. for "Read now".
+  final int? bookId;
+
+  /// Converted from a PDF without a text layer: one image per page.
+  final bool scannedPdf;
+
+  /// The file was attached to a book already in the library (restored from
+  /// the cloud without its file), keeping its progress and highlights.
+  final bool reattached;
 }
 
 class EpubImportService {
@@ -21,28 +45,106 @@ class EpubImportService {
 
   final AppDatabase database;
 
-  Future<List<ImportResult>> pickAndImport() async {
+  /// Lets the user pick EPUB or PDF files. Nothing is imported yet; pass
+  /// each file to [importFile].
+  Future<List<PlatformFile>> pickFiles() async {
     final result = await FilePicker.platform.pickFiles(
       allowMultiple: true,
       type: FileType.custom,
-      allowedExtensions: ['epub'],
+      allowedExtensions: ['epub', 'pdf'],
       withData: true,
     );
-    if (result == null) return const [];
+    return result?.files ?? const [];
+  }
 
+  Future<List<ImportResult>> pickAndImport() async {
     final imported = <ImportResult>[];
-    for (final selected in result.files) {
+    for (final selected in await pickFiles()) {
       imported.add(await importFile(selected));
     }
     return imported;
   }
 
-  Future<ImportResult> importFile(PlatformFile source) async {
-    final bytes = await readPlatformFile(source);
+  Future<ImportResult> importFile(
+    PlatformFile source, {
+    PdfConversionProgress? onProgress,
+    PdfConversionCancelToken? cancelToken,
+  }) async {
+    return importBytes(
+      await readPlatformFile(source),
+      filename: source.name,
+      onProgress: onProgress,
+      cancelToken: cancelToken,
+    );
+  }
+
+  static bool isPdf(List<int> bytes) {
+    final head = String.fromCharCodes(bytes.take(1024));
+    return head.contains('%PDF-');
+  }
+
+  /// Converts a PDF to EPUB on the device. Large PDFs take a while; the
+  /// work runs off the UI thread and reports [onProgress].
+  Future<PdfConversionResult> convertPdf(
+    List<int> bytes, {
+    String? filename,
+    PdfConversionProgress? onProgress,
+    PdfConversionCancelToken? cancelToken,
+  }) {
+    return PdfToEpubConverter(
+      initialize: () => pdfrxFlutterInitialize(),
+    ).convert(
+      bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
+      filename: filename,
+      onProgress: onProgress,
+      cancelToken: cancelToken,
+    );
+  }
+
+  static String _epubName(String? filename) => (filename ?? 'book.pdf')
+      .replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '.epub');
+
+  /// Imports an EPUB held in memory, e.g. downloaded from a public library
+  /// or converted from a PDF. [sourceUrl] is kept so the book can be
+  /// downloaded again later.
+  ///
+  /// A PDF is converted to EPUB first; [onProgress] and [cancelToken] only
+  /// apply to that conversion.
+  Future<ImportResult> importBytes(
+    List<int> bytes, {
+    String? filename,
+    String? sourceUrl,
+    PdfConversionProgress? onProgress,
+    PdfConversionCancelToken? cancelToken,
+  }) async {
+    if (isPdf(bytes) && !_looksLikeZip(bytes)) {
+      final converted = await convertPdf(
+        bytes,
+        filename: filename,
+        onProgress: onProgress,
+        cancelToken: cancelToken,
+      );
+      final result = await importBytes(
+        converted.epub,
+        filename: _epubName(filename),
+        sourceUrl: sourceUrl,
+      );
+      return ImportResult(
+        title: result.title,
+        duplicate: result.duplicate,
+        reattached: result.reattached,
+        bookId: result.bookId,
+        scannedPdf: converted.scanned,
+      );
+    }
     final hash = sha256.convert(bytes).toString();
     final existing = await database.findBookByHash(hash);
-    if (existing != null) {
-      return ImportResult(title: existing.title, duplicate: true);
+    if (existing != null && !_needsFile(existing)) {
+      return ImportResult(
+        title: existing.title,
+        duplicate: true,
+        bookId: existing.id,
+      );
     }
 
     final archive = ZipDecoder().decodeBytes(bytes);
@@ -55,28 +157,37 @@ class EpubImportService {
       throw const FormatException('DRM PROTECTED. CANNOT OPEN.');
     }
 
-    final metadata = await _extractMetadata(archive, source.name);
+    final metadata = await _extractMetadata(archive, filename);
     final destination = await writeBookFile(hash, bytes);
     String? coverPath;
     if (metadata.coverBytes != null) {
       coverPath = await writeCoverFile(hash, 'jpg', metadata.coverBytes!);
     }
 
+    final target = await _reattachTarget(existing, metadata.bookKey);
+    if (target != null) {
+      return _reattach(target, destination, hash, coverPath, sourceUrl);
+    }
+
     final now = DateTime.now();
-    await database.addBook(
+    final id = await database.addBook(
       BooksCompanion.insert(
         title: metadata.title,
         author: Value(metadata.author),
-        filePath: destination,
-        fileHash: hash,
+        filePath: Value(destination),
+        fileHash: Value(hash),
         bookKey: Value(metadata.bookKey),
         addedAt: now,
         coverPath: Value(coverPath),
         genre: Value(metadata.genre),
+        sourceUrl: Value(sourceUrl),
       ),
     );
-    return ImportResult(title: metadata.title, duplicate: false);
+    return ImportResult(title: metadata.title, duplicate: false, bookId: id);
   }
+
+  static bool _looksLikeZip(List<int> bytes) =>
+      bytes.length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B;
 
   Future<EpubMetadata> _extractMetadata(Archive archive, String? filename) {
     return Isolate.run(
@@ -85,16 +196,16 @@ class EpubImportService {
   }
 
   Future<void> refreshMetadata(Book book) async {
-    final bytes = await readStoredBook(book.filePath);
+    final filePath = book.filePath;
+    final fileHash = book.fileHash;
+    // Not on this device: nothing to read metadata from.
+    if (filePath == null || fileHash == null) return;
+    final bytes = await readStoredBook(filePath);
     final archive = ZipDecoder().decodeBytes(bytes);
-    final metadata = await _extractMetadata(archive, book.filePath);
+    final metadata = await _extractMetadata(archive, filePath);
     String? coverPath;
     if (metadata.coverBytes != null) {
-      coverPath = await writeCoverFile(
-        book.fileHash,
-        'jpg',
-        metadata.coverBytes!,
-      );
+      coverPath = await writeCoverFile(fileHash, 'jpg', metadata.coverBytes!);
     }
     await database.updateMetadata(
       book: book,
@@ -118,5 +229,99 @@ class EpubImportService {
       }
     }
     return refreshed;
+  }
+
+  // ------------------------------------------------- re-attach (cloud sync)
+  //
+  // A library restored from the cloud has rows without files. Importing the
+  // same book again attaches the file to that row (matched by hash, else by
+  // bookKey) instead of adding a duplicate, so progress, highlights and
+  // notes are kept. See docs/cloud-data.md.
+
+  bool _needsFile(Book book) => book.deleted || book.filePath == null;
+
+  Future<Book?> _reattachTarget(Book? sameHash, String bookKey) async =>
+      sameHash ?? await database.findBookMissingFile(bookKey);
+
+  Future<ImportResult> _reattach(
+    Book target,
+    String filePath,
+    String hash,
+    String? coverPath,
+    String? sourceUrl,
+  ) async {
+    await database.attachBookFile(
+      id: target.id,
+      filePath: filePath,
+      fileHash: hash,
+      coverPath: coverPath,
+      sourceUrl: sourceUrl,
+    );
+    return ImportResult(
+      title: target.title,
+      duplicate: false,
+      reattached: true,
+      bookId: target.id,
+    );
+  }
+
+  /// "Import file" on a book that is not on this device.
+  Future<ImportResult?> pickAndReattach(Book book) async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['epub', 'pdf'],
+      withData: true,
+    );
+    final selected = result?.files.firstOrNull;
+    if (selected == null) return null;
+    return reattachBytes(
+      book,
+      await readPlatformFile(selected),
+      filename: selected.name,
+    );
+  }
+
+  /// Attaches [bytes] to [book] even if the file's metadata gives a
+  /// different key (another edition, an updated download).
+  Future<ImportResult> reattachBytes(
+    Book book,
+    List<int> bytes, {
+    String? filename,
+    String? sourceUrl,
+  }) async {
+    if (isPdf(bytes) && !_looksLikeZip(bytes)) {
+      // The book came from a PDF (picked or downloaded): convert it again.
+      bytes = (await convertPdf(bytes, filename: filename)).epub;
+      filename = _epubName(filename);
+    }
+    final hash = sha256.convert(bytes).toString();
+    final owner = await database.findBookByHash(hash);
+    if (owner != null && owner.id != book.id && !_needsFile(owner)) {
+      return ImportResult(
+        title: owner.title,
+        duplicate: true,
+        bookId: owner.id,
+      );
+    }
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final names = archive.files.map((file) => file.name).toSet();
+    if (!names.contains('META-INF/container.xml')) {
+      throw const FormatException('NOT A VALID EPUB.');
+    }
+    if (names.contains('META-INF/rights.xml') ||
+        names.contains('META-INF/encryption.xml')) {
+      throw const FormatException('DRM PROTECTED. CANNOT OPEN.');
+    }
+    final metadata = await _extractMetadata(archive, filename);
+    final destination = await writeBookFile(hash, bytes);
+    String? coverPath;
+    if (metadata.coverBytes != null) {
+      coverPath = await writeCoverFile(hash, 'jpg', metadata.coverBytes!);
+    }
+    if (owner != null && owner.id != book.id) {
+      // A deleted or file-less row holds this hash; free it.
+      await database.releaseFileHash(owner.id);
+    }
+    return _reattach(book, destination, hash, coverPath, sourceUrl);
   }
 }
