@@ -80,7 +80,7 @@ class AuthController {
       final account = await GoogleSignIn.instance.authenticate();
       final idToken = account.authentication.idToken;
       if (idToken == null) {
-        throw Exception('Wooops, Google did not return a sign-in token. Try again.');
+        throw Exception('Google did not return a sign-in token. Try again.');
       }
       final credential = await _auth.signInWithCredential(
         GoogleAuthProvider.credential(idToken: idToken),
@@ -94,12 +94,12 @@ class AuthController {
       if (e.code == GoogleSignInExceptionCode.clientConfigurationError ||
           e.code == GoogleSignInExceptionCode.providerConfigurationError) {
         throw Exception(
-          'Sorry , Google sign-in is not set up for this app yet. Please use email '
+          'Google sign-in is not set up for this app yet. Please use email '
           'for now.',
         );
       }
       throw Exception(
-        'Woops! Google sign-in failed${e.description == null ? '' : ': ${e.description}'}',
+        'Google sign-in failed${e.description == null ? '' : ': ${e.description}'}',
       );
     } on FirebaseAuthException catch (e) {
       throw Exception(_getFirebaseError(e.code));
@@ -134,26 +134,26 @@ class AuthController {
   String _getFirebaseError(String code) {
     switch (code) {
       case 'invalid-email':
-        return 'Wot Dude ! Please enter a valid email address.';
+        return 'Please enter a valid email address.';
 
       case 'user-not-found':
-        return 'ohh ! No account found with this email bro .';
+        return 'No account found with this email.';
 
       case 'wrong-password':
       case 'invalid-credential':
-        return 'Dude ! Incorrect email or password.';
+        return 'Incorrect email or password.';
 
       case 'email-already-in-use':
-        return 'What broo , an account already exists with this email.';
+        return 'An account already exists with this email.';
 
       case 'weak-password':
-        return 'Dude ! Password should be at least 6 characters.';
+        return 'Password should be at least 6 characters.';
 
       case 'user-disabled':
-        return 'Aww, sorry, this account has been disabled.';
+        return 'This account has been disabled.';
 
       case 'too-many-requests':
-        return 'Broo releax, its too many attempts. Please try again later.';
+        return 'Too many attempts. Please try again later.';
 
       case 'account-exists-with-different-credential':
         return 'This email already has an account. Sign in with your '
@@ -163,10 +163,10 @@ class AuthController {
         return 'This sign-in method is not enabled yet.';
 
       case 'network-request-failed':
-        return 'Aww its network error . Please ring your internet provider.';
+        return 'Network error. Please check your internet connection.';
 
       default:
-        return 'Really sorry , Something miserable happended. Please try again.';
+        return 'Something went wrong. Please try again.';
     }
   }
 }
