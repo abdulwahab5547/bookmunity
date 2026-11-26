@@ -6,6 +6,7 @@ import '../controllers/auth_controller.dart';
 import '../design/brand_logo.dart';
 import '../design/brutal_theme.dart';
 import '../design/brutal_widgets.dart';
+import '../features/legal/legal_links.dart';
 import '../features/social/data/social_providers.dart';
 import '../features/social/data/social_repository.dart';
 import '../features/social/presentation/username_field.dart';
@@ -167,7 +168,9 @@ class _SignupPageState extends ConsumerState<SignupPage> {
                           ? 'Passwords do not match.'
                           : null,
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
+                    TermsAgreementField(),
+                    const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
                       child: BrutalPressable(

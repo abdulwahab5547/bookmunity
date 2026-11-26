@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
+import '../../legal/legal_links.dart';
 import '../data/social_providers.dart';
 import '../data/social_repository.dart';
 import 'cute_avatar.dart';
@@ -138,6 +139,8 @@ class _ChooseUsernameScreenState extends ConsumerState<ChooseUsernameScreen> {
                             ? 'Enter the name friends will see.'
                             : null,
                       ),
+                      const SizedBox(height: 8),
+                      TermsAgreementField(),
                     ],
                   ),
                 ),
