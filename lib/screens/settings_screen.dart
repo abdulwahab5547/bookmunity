@@ -5,6 +5,7 @@ import '../controllers/auth_controller.dart';
 import '../core/sync/sync_providers.dart';
 import '../design/brutal_theme.dart';
 import '../design/brutal_widgets.dart';
+import '../features/account/presentation/delete_account_section.dart';
 import '../features/dictionary/dictionaries_screen.dart';
 import '../features/reader/presentation/widgets/reader_settings_sheet.dart';
 import '../features/social/data/social_providers.dart';
@@ -167,6 +168,7 @@ class SettingsScreen extends ConsumerWidget {
             foregroundColor: BrutalColors.red,
             child: const Center(child: Text('Log out')),
           ),
+          const DeleteAccountSection(),
         ],
       ),
     );
