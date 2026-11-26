@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'moderation_models.dart';
 import 'social_models.dart';
 
 class UsernameTakenException implements Exception {
@@ -47,6 +48,10 @@ class SocialRepository {
       _db.collection('users').doc(owner).collection('friends');
   CollectionReference<Map<String, dynamic>> _reviewsOf(String bookKey) =>
       _db.collection('books').doc(reviewDocKey(bookKey)).collection('reviews');
+  CollectionReference<Map<String, dynamic>> get _blocked =>
+      _db.collection('users').doc(uid).collection('blocked');
+  CollectionReference<Map<String, dynamic>> get _reports =>
+      _db.collection('reports');
 
   // ------------------------------------------------------------ profile
 
@@ -313,6 +318,71 @@ class SocialRepository {
 
   Future<void> deleteReview(String bookKey) =>
       _reviewsOf(bookKey).doc(uid).delete();
+
+  // --------------------------------------------------- reports and blocks
+  //
+  // Mirrors the "REPORTS AND BLOCKING" block in firestore.rules.
+
+  /// Files a report for moderators. Reports can only be created: nobody
+  /// (the reporter included) can read, change or delete them from the app.
+  Future<void> report(
+    ReportTarget target,
+    ReportReason reason, {
+    String details = '',
+  }) {
+    if (target.reader.uid == uid) {
+      throw ArgumentError('You cannot report your own content.');
+    }
+    return _reports.doc().set(
+      target.toReportMap(reporterUid: uid, reason: reason, details: details),
+    );
+  }
+
+  /// Readers the user blocked, most recent first.
+  Stream<List<BlockedReader>> watchBlocked() => _blocked.snapshots().map(
+    (snapshot) => snapshot.docs.map(BlockedReader.fromDoc).toList()
+      ..sort(
+        (a, b) =>
+            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+      ),
+  );
+
+  /// Blocks [reader]: records the block and, in the same batch, ends any
+  /// friendship and deletes pending friend requests in both directions
+  /// (the same writes as [removeFriend] and [deleteRequest]).
+  Future<void> block(ReaderRef reader) async {
+    final other = reader.uid;
+    if (other == uid) throw ArgumentError('You cannot block yourself.');
+    // Only existing requests can be deleted (the rules read the request),
+    // so look them up with the queries the rules allow.
+    final requests = await Future.wait([
+      _requests
+          .where('fromUid', isEqualTo: uid)
+          .where('toUid', isEqualTo: other)
+          .get(),
+      _requests
+          .where('toUid', isEqualTo: uid)
+          .where('fromUid', isEqualTo: other)
+          .get(),
+    ]);
+    final batch = _db.batch()
+      ..set(_blocked.doc(other), {
+        'uid': other,
+        'username': reader.username,
+        'displayName': clipDisplayName(reader.displayName),
+        'createdAt': FieldValue.serverTimestamp(),
+      })
+      ..delete(_friendsOf(uid).doc(other))
+      ..delete(_friendsOf(other).doc(uid));
+    for (final result in requests) {
+      for (final doc in result.docs) {
+        batch.delete(doc.reference);
+      }
+    }
+    await batch.commit();
+  }
+
+  Future<void> unblock(String other) => _blocked.doc(other).delete();
 }
 
 /// Self-reported reading stats published on the public profile.

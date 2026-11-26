@@ -60,6 +60,8 @@ class AccountDeletionService {
     ...SyncCollections.all,
     SyncCollections.private,
     'activity',
+    // Readers this account blocked (see moderation_providers.dart).
+    'blocked',
   ];
 
   static const _server = GetOptions(source: Source.server);

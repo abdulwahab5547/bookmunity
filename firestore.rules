@@ -276,6 +276,8 @@ service cloud.firestore {
         && requestId == incoming().fromUid + '_' + incoming().toUid
         && exists(profilePath(incoming().toUid))
         && !areFriends(incoming().fromUid, incoming().toUid)
+        // Not to someone who blocked the sender (REPORTS AND BLOCKING).
+        && !isBlockedBy(incoming().toUid)
         && isValidFriendRequest(incoming().fromUid, incoming().toUid);
       allow update: if false;
       allow delete: if isAuthenticated()
@@ -632,11 +634,14 @@ service cloud.firestore {
     }
 
     // Read access for a post's data (also gates its reactions/comments).
+    // Friends-only posts are never shown to someone the author blocked
+    // (blocking also ends the friendship; this holds even if it did not).
     function canReadPost(post) {
       return isAuthenticated()
         && (post.visibility == 'public'
             || post.authorUid == request.auth.uid
-            || areFriends(post.authorUid, request.auth.uid));
+            || (areFriends(post.authorUid, request.auth.uid)
+                && !isBlockedBy(post.authorUid)));
     }
 
     function isHttpsOrEmpty(value) {
@@ -787,6 +792,9 @@ service cloud.firestore {
           && incoming().displayName == profileOf(reactorUid).displayName
           && incoming().updatedAt == request.time
           && canReadPost(get(postPath(postId)).data)
+          // Not on a post by someone who blocked the reader (removing an
+          // existing reaction stays allowed).
+          && !isBlockedBy(get(postPath(postId)).data.authorUid)
           && getAfter(postPath(postId)).data.reactions[incoming().type]
               == get(postPath(postId)).data.reactions[incoming().type] + 1;
 
@@ -813,10 +821,14 @@ service cloud.firestore {
           && isString(incoming().text, 1, 1000)
           && incoming().createdAt == request.time
           && canReadPost(get(postPath(postId)).data)
+          // Not on a post by someone who blocked the writer, nor as a reply
+          // to a comment by someone who blocked them.
+          && !isBlockedBy(get(postPath(postId)).data.authorUid)
           // Replies only to existing top-level comments.
           && (incoming().parentId == ''
               || (isString(incoming().parentId, 1, 100)
-                  && get(commentPath(postId, incoming().parentId)).data.parentId == ''))
+                  && get(commentPath(postId, incoming().parentId)).data.parentId == ''
+                  && !isBlockedBy(get(commentPath(postId, incoming().parentId)).data.authorUid)))
           && getAfter(postPath(postId)).data.commentOpId == commentId
           && getAfter(postPath(postId)).data.commentCount
               == get(postPath(postId)).data.commentCount + 1;
@@ -911,6 +923,86 @@ service cloud.firestore {
         && !existsAfter(profilePath(request.auth.uid));
     }
     // END ACCOUNT DELETION
+    // =============================================================
+
+    // =============================================================
+    // REPORTS AND BLOCKING (social feature, docs/cloud-data.md
+    // "Reports and blocking"). Also used inline above: friend requests,
+    // canReadPost, reaction and comment creation call isBlockedBy().
+    // =============================================================
+    //
+    // Collection: users/{uid}/blocked     Document ID: {blockedUid}
+    //   Readers {uid} blocked. Only the owner can read or write it.
+    //   - uid: string (== document ID, != owner)
+    //   - username: string (0-20), displayName: string (0-50)
+    //   - createdAt: timestamp (== request.time)
+    //
+    // Collection: reports                 Document ID: auto
+    //   Create only. Nobody reads, edits or deletes reports from the app;
+    //   the owner reviews them in the Firebase console.
+    //   - reporterUid: string (== request.auth.uid)
+    //   - targetType: 'post' | 'comment' | 'review' | 'profile'
+    //   - targetUid: string (1-128, the reported reader, != reporter)
+    //   - postId: string (1-500; post and comment reports only)
+    //   - commentId: string (1-100; comment reports only)
+    //   - bookKey: string (1-200; review reports only)
+    //   - reason: 'spam' | 'harassment' | 'hate' | 'sexualOrViolent'
+    //             | 'spoilers' | 'other'
+    //   - details: string (0-500)
+    //   - snapshot: string (0-1000, copy of the reported text)
+    //   - createdAt: timestamp (== request.time)
+
+    // Whether `owner` has blocked the signed-in user.
+    function isBlockedBy(owner) {
+      return exists(/databases/$(database)/documents/users/$(owner)/blocked/$(request.auth.uid));
+    }
+
+    function isValidReport() {
+      let data = incoming();
+      let type = data.targetType;
+      return data.keys().hasOnly(['reporterUid', 'targetType', 'targetUid',
+          'postId', 'commentId', 'bookKey', 'reason', 'details', 'snapshot',
+          'createdAt'])
+        && data.keys().hasAll(['reporterUid', 'targetType', 'targetUid',
+          'reason', 'details', 'snapshot', 'createdAt'])
+        && data.reporterUid == request.auth.uid
+        && type in ['post', 'comment', 'review', 'profile']
+        && isString(data.targetUid, 1, 128)
+        && data.targetUid != request.auth.uid
+        && (type in ['post', 'comment']) == ('postId' in data)
+        && (type == 'comment') == ('commentId' in data)
+        && (type == 'review') == ('bookKey' in data)
+        && (!('postId' in data) || isString(data.postId, 1, 500))
+        && (!('commentId' in data) || isString(data.commentId, 1, 100))
+        && (!('bookKey' in data) || isString(data.bookKey, 1, 200))
+        && data.reason in ['spam', 'harassment', 'hate', 'sexualOrViolent',
+            'spoilers', 'other']
+        && isString(data.details, 0, 500)
+        && isString(data.snapshot, 0, 1000)
+        && data.createdAt == request.time;
+    }
+
+    match /reports/{reportId} {
+      allow create: if isAuthenticated() && isValidReport();
+      allow read, update, delete: if false;
+    }
+
+    match /users/{ownerUid}/blocked/{blockedUid} {
+      allow read, delete: if isOwner(ownerUid);
+      allow create, update: if isOwner(ownerUid)
+        && blockedUid != ownerUid
+        && incoming().keys().hasOnly(['uid', 'username', 'displayName',
+            'createdAt'])
+        && incoming().keys().hasAll(['uid', 'username', 'displayName',
+            'createdAt'])
+        && incoming().uid == blockedUid
+        && isString(incoming().username, 0, 20)
+        && isString(incoming().displayName, 0, 50)
+        && incoming().createdAt == request.time;
+    }
+
+    // =============================================================
+    // END REPORTS AND BLOCKING
     // =============================================================
   }
 }

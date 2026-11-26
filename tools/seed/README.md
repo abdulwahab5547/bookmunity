@@ -99,6 +99,19 @@ data, freeing a username while its profile stays, ...), then deletes one
 account the way the app does and checks nothing of it is left and every
 counter still matches.
 
+## Checking the reports and blocking rules
+
+```bash
+node check-moderation.mjs --emulator
+```
+
+`check-moderation.mjs` (emulator only, no seed needed) creates its own three
+readers and checks that a blocked reader cannot react, comment, reply, send
+friend requests, read friends-only posts or touch the block list, that the
+app's block batch and every report shape are accepted, and that malformed or
+readable/editable reports are refused. See docs/cloud-data.md, "Reports and
+blocking".
+
 ## Books with sample reviews
 
 Reviews attach to a book by title and author, so they appear on the book's

@@ -5,9 +5,12 @@ import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
 import '../data/community_models.dart';
 import '../data/community_providers.dart';
+import '../data/moderation_models.dart';
+import '../data/moderation_providers.dart';
 import '../data/social_models.dart';
 import '../data/social_providers.dart';
 import 'community_widgets.dart';
+import 'moderation_widgets.dart';
 import 'user_avatar.dart';
 
 /// A post with its comments and replies, and a box to add one.
@@ -115,9 +118,38 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     }
   }
 
+  /// Report, block or delete, from a comment's long-press or menu.
+  Future<void> _commentActions(
+    PostComment comment, {
+    required bool canDelete,
+    required List<PostComment> replies,
+  }) async {
+    final uid = ref.read(communityRepositoryProvider)?.uid;
+    final mine = comment.authorUid == uid;
+    final target = ReportTarget.comment(widget.postId, comment);
+    if (mine && !canDelete) return;
+    final action = await showContentActions(
+      context,
+      noun: 'comment',
+      blockName: mine ? null : target.reader.name,
+      canDelete: canDelete,
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case ContentAction.report:
+        await showReportSheet(context, target);
+      case ContentAction.block:
+        await confirmBlock(context, ref, target.reader);
+      case ContentAction.delete:
+        await _delete(comment, replies);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final live = ref.watch(postProvider(widget.postId));
+    final filter = ref.watch(contentFilterProvider);
+    final myUid = ref.watch(communityRepositoryProvider)?.uid;
     final post = live.valueOrNull ?? widget.initial;
     final me = ref.watch(myProfileProvider).valueOrNull;
     final theme = Theme.of(context);
@@ -141,6 +173,28 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                 message: socialErrorMessage(live.error!),
               )
             : const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (filter.isBlocked(post.authorUid)) {
+      return Scaffold(
+        appBar: const BrutalAppBar(title: 'Post'),
+        body: BlockedReaderState(
+          uid: post.authorUid,
+          name: post.authorDisplayName.isEmpty
+              ? '@${post.authorUsername}'
+              : post.authorDisplayName,
+        ),
+      );
+    }
+    if (!filter.showsPost(post)) {
+      return const Scaffold(
+        appBar: BrutalAppBar(title: 'Post'),
+        body: EmptyState(
+          icon: Icons.flag_outlined,
+          title: 'You reported this post',
+          message: 'Thanks for letting us know. It is hidden for you.',
+        ),
       );
     }
 
@@ -170,7 +224,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                     style: theme.textTheme.bodySmall,
                   ),
                   data: (items) {
-                    final threads = CommentThread.group(items);
+                    // Blocked readers' and reported comments are left out.
+                    final threads = filter.threads(widget.postId, items);
                     if (threads.isEmpty) {
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -192,6 +247,12 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                 : () => _reply(thread.comment),
                             onDelete: () =>
                                 _delete(thread.comment, thread.replies),
+                            reportable: thread.comment.authorUid != myUid,
+                            onMore: () => _commentActions(
+                              thread.comment,
+                              canDelete: _canDelete(post, thread.comment, null),
+                              replies: thread.replies,
+                            ),
                           ),
                           for (final reply in thread.replies)
                             Padding(
@@ -208,6 +269,16 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                     ? null
                                     : () => _reply(thread.comment),
                                 onDelete: () => _delete(reply, const []),
+                                reportable: reply.authorUid != myUid,
+                                onMore: () => _commentActions(
+                                  reply,
+                                  canDelete: _canDelete(
+                                    post,
+                                    reply,
+                                    thread.comment,
+                                  ),
+                                  replies: const [],
+                                ),
                               ),
                             ),
                         ],
@@ -248,6 +319,8 @@ class CommentTile extends StatelessWidget {
     required this.canDelete,
     required this.onReply,
     required this.onDelete,
+    this.onMore,
+    this.reportable = true,
     super.key,
   });
 
@@ -255,6 +328,13 @@ class CommentTile extends StatelessWidget {
   final bool canDelete;
   final VoidCallback? onReply;
   final VoidCallback onDelete;
+
+  /// Report / block / delete sheet (long-press, or the "More" button on
+  /// other readers' comments).
+  final VoidCallback? onMore;
+
+  /// Show the "More" button (other readers' comments).
+  final bool reportable;
 
   @override
   Widget build(BuildContext context) {
@@ -280,20 +360,23 @@ class CommentTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BrutalTokens.borderRadius,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(name, style: theme.textTheme.titleSmall),
-                      const SizedBox(height: 2),
-                      Text(comment.text),
-                    ],
+                GestureDetector(
+                  onLongPress: onMore,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BrutalTokens.borderRadius,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name, style: theme.textTheme.titleSmall),
+                        const SizedBox(height: 2),
+                        Text(comment.text),
+                      ],
+                    ),
                   ),
                 ),
                 Wrap(
@@ -326,6 +409,15 @@ class CommentTile extends StatelessWidget {
                           foregroundColor: theme.colorScheme.onSurfaceVariant,
                         ),
                         child: const Text('Delete'),
+                      ),
+                    if (onMore != null && reportable)
+                      IconButton(
+                        tooltip: 'Comment options',
+                        onPressed: onMore,
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        color: theme.colorScheme.onSurfaceVariant,
+                        icon: const Icon(Icons.more_horiz),
                       ),
                   ],
                 ),

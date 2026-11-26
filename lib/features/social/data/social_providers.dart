@@ -11,6 +11,7 @@ import '../../achievements/domain/badges.dart';
 import 'community_models.dart';
 import 'community_providers.dart';
 import 'community_repository.dart';
+import 'moderation_providers.dart';
 import 'social_models.dart';
 import 'social_repository.dart';
 
@@ -56,9 +57,20 @@ final friendsProvider = StreamProvider<List<Friend>>((ref) {
   return repository?.watchFriends() ?? Stream.value(const []);
 });
 
+/// Requests sent to the user, without any from blocked readers (blocking
+/// deletes them, and the rules refuse new ones; this covers the moment in
+/// between).
 final incomingRequestsProvider = StreamProvider<List<FriendRequest>>((ref) {
   final repository = ref.watch(socialRepositoryProvider);
-  return repository?.watchIncomingRequests() ?? Stream.value(const []);
+  final blocked = ref.watch(blockedUidsProvider);
+  final requests =
+      repository?.watchIncomingRequests() ?? Stream.value(const []);
+  return requests.map(
+    (items) => [
+      for (final request in items)
+        if (!blocked.contains(request.fromUid)) request,
+    ],
+  );
 });
 
 final outgoingRequestsProvider = StreamProvider<List<FriendRequest>>((ref) {

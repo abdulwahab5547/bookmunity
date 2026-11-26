@@ -22,21 +22,38 @@ abstract class PagedSource<T> {
 /// of fetched-but-unshown items; a page takes the newest items across all
 /// buffers, refilling a buffer only when it runs low, so nothing is skipped
 /// or shown twice.
+///
+/// Items rejected by [where] (blocked readers, reported posts) are skipped
+/// and the page keeps filling from the sources, so a page is still [count]
+/// items long while more exist. At most [maxSkipped] items are skipped per
+/// page, so a feed made only of hidden items cannot read a whole collection
+/// in one go; [hasMore] stays true and the next page carries on.
 class MergedPager<T> {
-  MergedPager(List<PagedSource<T>> sources, {required this.timeOf})
-    : _sources = [for (final source in sources) _Buffered(source)];
+  MergedPager(
+    List<PagedSource<T>> sources, {
+    required this.timeOf,
+    this.where,
+    this.maxSkipped = 150,
+  }) : _sources = [for (final source in sources) _Buffered(source)];
 
   final List<_Buffered<T>> _sources;
 
   /// Sort key (newest first). Items without a time sort as "now".
   final DateTime? Function(T item) timeOf;
 
+  /// Which items to show; null shows everything. Read for every item, so it
+  /// may change between pages (e.g. after blocking someone).
+  bool Function(T item)? where;
+
+  final int maxSkipped;
+
   bool get hasMore => _sources.any((s) => s.buffer.isNotEmpty || !s.exhausted);
 
   Future<List<T>> next(int count) async {
     final now = DateTime.now();
     final page = <T>[];
-    while (page.length < count) {
+    var skipped = 0;
+    while (page.length < count && skipped < maxSkipped) {
       // Every source must show its next item before we can tell which is
       // newest; refill the empty ones (in parallel).
       await Future.wait([
@@ -54,7 +71,12 @@ class MergedPager<T> {
         }
       }
       if (best == null) break;
-      page.add(best.buffer.removeAt(0));
+      final item = best.buffer.removeAt(0);
+      if (where?.call(item) ?? true) {
+        page.add(item);
+      } else {
+        skipped++;
+      }
     }
     return page;
   }
