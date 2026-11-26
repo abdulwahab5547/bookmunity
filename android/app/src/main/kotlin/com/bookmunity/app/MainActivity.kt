@@ -1,4 +1,4 @@
-package com.example.bookmunity
+package com.bookmunity.app
 
 import io.flutter.embedding.android.FlutterActivity
 
