@@ -52,30 +52,30 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDAizITnRbCAWCcxKAWWfz7VAq40JlWVEI',
-    appId: '1:162786744614:android:61cd2493f8254dd98b49e7',
+    appId: '1:162786744614:android:3fe609132e12f25c8b49e7',
     messagingSenderId: '162786744614',
     projectId: 'bookmunity',
     storageBucket: 'bookmunity.firebasestorage.app',
   );
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyDvUOWMr_N0fGq2ONbj7cYMybk6R8X32x8',
-    appId: '1:162786744614:ios:c5de1649dfa159d08b49e7',
+    appId: '1:162786744614:ios:19ebc4b19fd92be98b49e7',
     messagingSenderId: '162786744614',
     projectId: 'bookmunity',
     storageBucket: 'bookmunity.firebasestorage.app',
     androidClientId: '162786744614-b14har144v18grkpct450gt6s6s75tn9.apps.googleusercontent.com',
-    iosClientId: '162786744614-p9277snncsdon1kiup8pd8677ia4usp3.apps.googleusercontent.com',
-    iosBundleId: 'com.example.bookmunity',
+    iosClientId: '162786744614-66reustj99k38a00o221pi5bqamp46o2.apps.googleusercontent.com',
+    iosBundleId: 'com.bookmunity.app',
   );
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyDvUOWMr_N0fGq2ONbj7cYMybk6R8X32x8',
-    appId: '1:162786744614:ios:c5de1649dfa159d08b49e7',
+    appId: '1:162786744614:ios:19ebc4b19fd92be98b49e7',
     messagingSenderId: '162786744614',
     projectId: 'bookmunity',
     storageBucket: 'bookmunity.firebasestorage.app',
     androidClientId: '162786744614-b14har144v18grkpct450gt6s6s75tn9.apps.googleusercontent.com',
-    iosClientId: '162786744614-p9277snncsdon1kiup8pd8677ia4usp3.apps.googleusercontent.com',
-    iosBundleId: 'com.example.bookmunity',
+    iosClientId: '162786744614-66reustj99k38a00o221pi5bqamp46o2.apps.googleusercontent.com',
+    iosBundleId: 'com.bookmunity.app',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(

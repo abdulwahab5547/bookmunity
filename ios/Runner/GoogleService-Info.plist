@@ -3,9 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CLIENT_ID</key>
-	<string>162786744614-p9277snncsdon1kiup8pd8677ia4usp3.apps.googleusercontent.com</string>
+	<string>162786744614-66reustj99k38a00o221pi5bqamp46o2.apps.googleusercontent.com</string>
 	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.162786744614-p9277snncsdon1kiup8pd8677ia4usp3</string>
+	<string>com.googleusercontent.apps.162786744614-66reustj99k38a00o221pi5bqamp46o2</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>162786744614-b14har144v18grkpct450gt6s6s75tn9.apps.googleusercontent.com</string>
 	<key>API_KEY</key>
 	<string>AIzaSyDvUOWMr_N0fGq2ONbj7cYMybk6R8X32x8</string>
 	<key>GCM_SENDER_ID</key>
@@ -13,7 +15,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.example.bookmunity</string>
+	<string>com.bookmunity.app</string>
 	<key>PROJECT_ID</key>
 	<string>bookmunity</string>
 	<key>STORAGE_BUCKET</key>
@@ -29,6 +31,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:162786744614:ios:c5de1649dfa159d08b49e7</string>
+	<string>1:162786744614:ios:19ebc4b19fd92be98b49e7</string>
 </dict>
 </plist>

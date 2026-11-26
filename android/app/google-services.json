@@ -7,20 +7,12 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:162786744614:android:61cd2493f8254dd98b49e7",
+        "mobilesdk_app_id": "1:162786744614:android:3fe609132e12f25c8b49e7",
         "android_client_info": {
-          "package_name": "com.example.bookmunity"
+          "package_name": "com.bookmunity.app"
         }
       },
       "oauth_client": [
-        {
-          "client_id": "162786744614-b14har144v18grkpct450gt6s6s75tn9.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.example.bookmunity",
-            "certificate_hash": "55685207d031bc458ace2586cdf32c5d4553927e"
-          }
-        },
         {
           "client_id": "162786744614-9u958ckvbe1fnoptjmik183tdi13duut.apps.googleusercontent.com",
           "client_type": 3
