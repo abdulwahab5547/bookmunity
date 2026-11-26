@@ -84,6 +84,21 @@ inflating counters, deleting other people's comments, reading friends-only
 posts as a stranger, ...), and finally checks that every readable post's
 counters equal its actual reaction and comment documents.
 
+## Checking the account deletion rules
+
+```bash
+firebase emulators:exec --only auth,firestore --project demo-bookmunity \
+  "node tools/seed/check-account-deletion.mjs --emulator"
+```
+
+Run from the repo root (needs Java 21+ and `npm install` here first). It
+starts from an empty emulator, builds a few readers with posts, comments,
+replies, reactions, reviews, friendships and library data, tries ~15
+forgeries that must be denied (strangers listing or deleting someone's
+data, freeing a username while its profile stays, ...), then deletes one
+account the way the app does and checks nothing of it is left and every
+counter still matches.
+
 ## Books with sample reviews
 
 Reviews attach to a book by title and author, so they appear on the book's
