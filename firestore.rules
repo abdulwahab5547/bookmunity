@@ -29,7 +29,8 @@ rules_version = '2';
 //
 // Collection: usernames           Document ID: {usernameLower}
 //   Uniqueness index for usernames, claimed in the same batch as the
-//   profile. Never updated or deleted by clients. Single-document reads
+//   profile. Never updated; deleted only together with the owner's profile
+//   when the account is deleted (see ACCOUNT DELETION). Single-document reads
 //   are public so signup can check availability before the account exists.
 //   - uid: string (required, == request.auth.uid)
 //
@@ -855,6 +856,61 @@ service cloud.firestore {
 
     // =============================================================
     // END COMMUNITY
+    // =============================================================
+
+    // =============================================================
+    // ACCOUNT DELETION (lib/features/account, docs/cloud-data.md)
+    //
+    // Extra permissions the in-app "Delete account" flow needs. Firestore
+    // ORs every matching rule, so these only add to the blocks above, and
+    // each one is limited to the signed-in user's own data:
+    // - find their comments and reactions on any post (collection group
+    //   queries on authorUid / uid),
+    // - remove their own reaction or comment, with its counter, even on a
+    //   friends-only post they can no longer read (e.g. after being
+    //   unfriended), so the clean-up can always finish,
+    // - delete their profile and free their username, together in one
+    //   write so neither is left behind without the other.
+    // =============================================================
+    match /{path=**}/comments/{commentId} {
+      allow read: if isAuthenticated()
+        && resource.data.authorUid == request.auth.uid;
+    }
+
+    match /{path=**}/reactions/{reactorUid} {
+      allow read: if isAuthenticated()
+        && resource.data.uid == request.auth.uid;
+    }
+
+    function isOwnReactionRemoval(postId) {
+      let path = reactionPath(postId, request.auth.uid);
+      return exists(path) && !existsAfter(path)
+        && isReactionCounterUpdate(postId);
+    }
+
+    function isOwnCommentRemoval(postId) {
+      return isCommentCounterUpdate(postId)
+        && incoming().commentCount == resource.data.commentCount - 1
+        && get(commentPath(postId, incoming().commentOpId)).data.authorUid
+            == request.auth.uid;
+    }
+
+    match /posts/{postId} {
+      allow update: if isAuthenticated()
+        && (isOwnReactionRemoval(postId) || isOwnCommentRemoval(postId));
+    }
+
+    match /profiles/{uid} {
+      allow delete: if isOwner(uid)
+        && !existsAfter(/databases/$(database)/documents/usernames/$(resource.data.usernameLower));
+    }
+
+    match /usernames/{name} {
+      allow delete: if isAuthenticated()
+        && resource.data.uid == request.auth.uid
+        && !existsAfter(profilePath(request.auth.uid));
+    }
+    // END ACCOUNT DELETION
     // =============================================================
   }
 }

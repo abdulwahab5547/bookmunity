@@ -16,7 +16,7 @@ and merging" below.
 | Path | Read | Write | Notes |
 |---|---|---|---|
 | `profiles/{uid}` | signed in | owner | username, displayName, bio, hasPhoto, stats summary (booksFinished, currentStreak, longestStreak, badgeCount) |
-| `usernames/{name}` | anyone (get) | owner (create) | username → uid |
+| `usernames/{name}` | anyone (get) | owner (create; delete only with the profile, see "Deleting an account") | username → uid |
 | `avatars/{uid}` | signed in | owner | base64 JPEG |
 | `friendRequests/{from_to}` | the two users | sender / recipient | |
 | `users/{uid}/friends/{otherUid}` | signed in (public friend list, counted on profiles) | either friend | |
@@ -210,3 +210,54 @@ Comments can't be edited. Deleting a top-level comment deletes its replies
 first (one counted write each). Deleting a post deletes the post, then its
 comments and reactions; the rules let anyone delete children of a post that
 no longer exists, so an interrupted clean-up can be finished later.
+
+## Deleting an account
+
+Settings → Danger zone → Delete account. The user confirms on a screen that
+lists what goes, ticks "I understand", and proves it is them again
+(password, or the Google account picker) right before anything is deleted.
+Code: `lib/features/account/`. Rules: the `ACCOUNT DELETION` block at the end
+of `firestore.rules`. Rules check: `tools/seed/check-account-deletion.mjs`.
+
+Order (`AccountDeletionService.deleteCloudData`, then the flow):
+
+1. Stop the sync engine and settings sync (waiting for a push in flight), so
+   nothing is uploaded again.
+2. Posts by the user (`posts` where `authorUid`), each with its comments and
+   reactions (`CommunityRepository.deletePost`).
+3. Their comments elsewhere (collection group `comments` where
+   `authorUid`), through the counted `deleteComment`; a top-level comment
+   takes its replies with it.
+4. Their reactions (collection group `reactions` where `uid`), through
+   `setReaction(postId, null)` so counters stay right.
+5. Reviews (collection group `reviews` where `uid`).
+6. Friend requests in both directions, then both sides of each friendship
+   (`users/{uid}/friends/{other}` and `users/{other}/friends/{uid}`).
+   Friendships go after steps 3–4 so friends-only posts are still readable.
+7. `users/{uid}/{library, readingState, highlights, bookmarks, sessions,
+   badges, private, activity}`.
+8. `avatars/{uid}`, then `usernames/{name}` and `profiles/{uid}` in one
+   write (the rules only allow them together).
+9. The Firebase Auth user.
+10. On the device: `bookmunity_<uid>.sqlite` (with `-wal`/`-shm`/`-journal`),
+    the `cloud_settings.<uid>` cache, and book/cover files that no other
+    database on the device lists (files are shared by hash between
+    accounts; if another database can't be read, all files are kept). Web
+    keeps the account's IndexedDB database.
+
+Every step looks up what is still there, so running it again after a
+failure (network, app closed) finishes the job; writes are batched, at most
+400 per batch. Reads use the server, so it fails fast when offline instead
+of queueing. Comments and reactions on a post that no longer exists are
+deleted directly; on a friends-only post the user can no longer read (they
+were unfriended), the rules still let them remove their own comment or
+reaction with its counter. Other people's replies on such a post can't be
+listed and stay.
+
+Rules added for this: owner-only collection-group reads of `comments`
+(`authorUid == auth.uid`) and `reactions` (`uid == auth.uid`); a post update
+that only removes the user's own reaction or comment with its counter;
+`profiles/{uid}` delete by the owner and `usernames/{name}` delete by its
+owner, each only when the other goes in the same write. Indexes: single-field
+`COLLECTION_GROUP` overrides for `comments.authorUid` and `reactions.uid`
+(`firestore.indexes.json`).

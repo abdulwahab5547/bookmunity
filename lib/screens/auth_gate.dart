@@ -5,6 +5,7 @@ import '../app/home_shell.dart';
 import '../controllers/auth_controller.dart';
 import '../core/sync/sync_providers.dart';
 import '../design/brand_logo.dart';
+import '../features/account/data/account_deletion_flow.dart';
 import '../features/social/data/social_models.dart';
 import '../features/social/data/social_providers.dart';
 import '../features/social/presentation/choose_username_screen.dart';
@@ -35,6 +36,9 @@ class _ProfileGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Keep the library syncing with the cloud while signed in.
     ref.watch(syncEngineProvider);
+    if (ref.watch(accountDeletionInProgressProvider)) {
+      return const BrandLoading(message: 'Deleting your account…');
+    }
     if (ref.watch(signupInProgressProvider)) {
       return const BrandLoading(message: 'Setting up your profile…');
     }
