@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../design/brutal_widgets.dart';
 import '../data/community_models.dart';
 import '../data/community_providers.dart';
+import '../data/moderation_providers.dart';
 import '../data/social_providers.dart';
 import 'community_widgets.dart';
 
@@ -22,6 +23,7 @@ class BookPageScreen extends ConsumerWidget {
     final reviews = ref.watch(reviewsProvider(key));
     final rating = ref.watch(bookRatingProvider(key)).valueOrNull;
     final quotes = ref.watch(feedProvider(FeedQuery.bookQuotes(key)));
+    final filter = ref.watch(contentFilterProvider);
     final title = book.title.isNotEmpty ? book.title : 'Untitled';
     final shown = BookRef(
       bookKey: key,
@@ -92,21 +94,27 @@ class BookPageScreen extends ConsumerWidget {
                 socialErrorMessage(error),
                 style: theme.textTheme.bodySmall,
               ),
-              data: (items) => items.isEmpty
-                  ? Text(
-                      'No reviews yet. Open the book from your library to '
-                      'rate it.',
-                      style: theme.textTheme.bodySmall,
-                    )
-                  : Column(
-                      children: [
-                        for (final review in items)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: ReviewTile(review: review),
-                          ),
-                      ],
-                    ),
+              data: (all) {
+                final items = [
+                  for (final review in all)
+                    if (filter.showsReview(key, review)) review,
+                ];
+                return items.isEmpty
+                    ? Text(
+                        'No reviews yet. Open the book from your library to '
+                        'rate it.',
+                        style: theme.textTheme.bodySmall,
+                      )
+                    : Column(
+                        children: [
+                          for (final review in items)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: ReviewTile(review: review, bookKey: key),
+                            ),
+                        ],
+                      );
+              },
             ),
             const SizedBox(height: 16),
             const SectionLabel('Quotes'),

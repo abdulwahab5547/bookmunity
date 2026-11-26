@@ -4,15 +4,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
 import '../../../design/formatters.dart';
+import '../data/moderation_models.dart';
+import '../data/moderation_providers.dart';
 import '../data/social_models.dart';
 import '../data/social_providers.dart';
+import 'moderation_widgets.dart';
 import 'my_profile_screen.dart';
 import 'reader_profile.dart';
 import 'user_avatar.dart';
 
+enum _ProfileAction { report, block, unblock, removeFriend }
+
 /// Public profile of any reader: shelves, ratings, quotes, updates and
 /// badges. Friends also see friends-only posts; others get an "Add friend"
-/// action.
+/// action. The menu reports or blocks the reader; a blocked reader's
+/// profile only offers Unblock.
 class FriendProfileScreen extends ConsumerWidget {
   const FriendProfileScreen({required this.uid, super.key});
 
@@ -26,41 +32,92 @@ class FriendProfileScreen extends ConsumerWidget {
     final profile = ref.watch(profileProvider(uid));
     final friends = ref.watch(friendsProvider).valueOrNull ?? const <Friend>[];
     final isFriend = friends.any((friend) => friend.uid == uid);
+    final filter = ref.watch(contentFilterProvider);
+    final blocked = filter.isBlocked(uid);
+    final reported = filter.hidden.contains(HiddenKeys.profile(uid));
+    final loaded = profile.valueOrNull;
+    final blockedEntry = ref
+        .watch(blockedReadersProvider)
+        .valueOrNull
+        ?.where((reader) => reader.uid == uid)
+        .firstOrNull;
+    final name = loaded?.displayName ?? blockedEntry?.name ?? 'this reader';
     return Scaffold(
       appBar: BrutalAppBar(
-        title: profile.valueOrNull?.displayName ?? 'Reader',
+        title: blocked ? 'Reader' : loaded?.displayName ?? 'Reader',
         actions: [
-          if (isFriend)
-            PopupMenuButton<String>(
-              onSelected: (_) => _unfriend(context, ref),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'remove', child: Text('Remove friend')),
+          if (me != null && (loaded != null || blocked))
+            PopupMenuButton<_ProfileAction>(
+              tooltip: 'Reader options',
+              onSelected: (action) => switch (action) {
+                _ProfileAction.report => showReportSheet(
+                  context,
+                  ReportTarget.profile(loaded!),
+                ),
+                _ProfileAction.block => confirmBlock(
+                  context,
+                  ref,
+                  ReportTarget.profile(loaded!).reader,
+                ),
+                _ProfileAction.unblock => unblockReader(
+                  context,
+                  ref,
+                  uid: uid,
+                  name: name,
+                ),
+                _ProfileAction.removeFriend => _unfriend(context, ref),
+              },
+              itemBuilder: (_) => [
+                if (isFriend && !blocked)
+                  const PopupMenuItem(
+                    value: _ProfileAction.removeFriend,
+                    child: Text('Remove friend'),
+                  ),
+                if (loaded != null)
+                  const PopupMenuItem(
+                    value: _ProfileAction.report,
+                    child: Text('Report reader'),
+                  ),
+                if (blocked)
+                  const PopupMenuItem(
+                    value: _ProfileAction.unblock,
+                    child: Text('Unblock reader'),
+                  )
+                else if (loaded != null)
+                  const PopupMenuItem(
+                    value: _ProfileAction.block,
+                    child: Text('Block reader'),
+                  ),
               ],
             ),
         ],
       ),
-      body: profile.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => EmptyState(
-          icon: Icons.cloud_off_outlined,
-          title: 'Profile unavailable',
-          message: socialErrorMessage(error),
-        ),
-        data: (value) {
-          if (value == null) {
-            return const EmptyState(
-              icon: Icons.person_off_outlined,
-              title: 'This profile no longer exists',
-            );
-          }
-          return ReaderProfileView(
-            profile: value,
-            action: !isFriend && me != null
-                ? _FriendAction(me: me, other: value)
-                : null,
-          );
-        },
-      ),
+      body: blocked
+          ? BlockedReaderState(uid: uid, name: name)
+          : reported
+          ? _ReportedProfileState(uid: uid, name: name)
+          : profile.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, _) => EmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: 'Profile unavailable',
+                message: socialErrorMessage(error),
+              ),
+              data: (value) {
+                if (value == null) {
+                  return const EmptyState(
+                    icon: Icons.person_off_outlined,
+                    title: 'This profile no longer exists',
+                  );
+                }
+                return ReaderProfileView(
+                  profile: value,
+                  action: !isFriend && me != null
+                      ? _FriendAction(me: me, other: value)
+                      : null,
+                );
+              },
+            ),
     );
   }
 
@@ -193,6 +250,29 @@ class ProfileHeader extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Shown instead of a profile the user reported, until they choose to see
+/// it again or block the reader.
+class _ReportedProfileState extends ConsumerWidget {
+  const _ReportedProfileState({required this.uid, required this.name});
+
+  final String uid;
+  final String name;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return EmptyState(
+      icon: Icons.flag_outlined,
+      title: 'You reported this reader',
+      message: 'Thanks for letting us know. $name’s profile is hidden for you.',
+      action: TextButton(
+        onPressed: () =>
+            ref.read(moderationProvider).unhide(HiddenKeys.profile(uid)),
+        child: const Text('View profile anyway'),
+      ),
     );
   }
 }

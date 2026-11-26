@@ -210,3 +210,106 @@ Comments can't be edited. Deleting a top-level comment deletes its replies
 first (one counted write each). Deleting a post deletes the post, then its
 comments and reactions; the rules let anyone delete children of a post that
 no longer exists, so an interrupted clean-up can be finished later.
+
+## Reports and blocking
+
+Required by Google Play's user-generated content policy: readers can report
+content and block other readers. Rules: the `REPORTS AND BLOCKING` block at
+the end of `firestore.rules`, plus `isBlockedBy()` conditions inside the
+Community and friend request rules. Code:
+`lib/features/social/data/moderation_*.dart`, `SocialRepository.report` /
+`block` / `unblock`, and `presentation/moderation_widgets.dart`.
+
+| Path | Read | Write | Fields |
+|---|---|---|---|
+| `users/{uid}/blocked/{otherUid}` | owner | owner | uid (== id, != owner), username (≤ 20), displayName (≤ 50), createdAt (server time) |
+| `reports/{autoId}` | nobody (console only) | create only, signed in, `reporterUid == auth.uid` | reporterUid, targetType (`post` / `comment` / `review` / `profile`), targetUid (the reported reader, never the reporter), postId (post and comment reports only), commentId (comment reports only), bookKey (review reports only: the `books/{bookKey}` id), reason (`spam`, `harassment`, `hate`, `sexualOrViolent`, `spoilers`, `other`), details (≤ 500), snapshot (≤ 1000: a copy of the reported text, so it can be reviewed after the original is deleted), createdAt (server time) |
+
+### Where readers find it
+
+- **Report**: a post's `…` menu ("Report post"), a comment's long-press or
+  `…` button ("Report comment"), a review's `…` menu on book pages, reader
+  profiles and the reviews under a book ("Report review"), and a reader's
+  profile menu ("Report reader"). Never offered on the reader's own
+  content. The sheet asks for a reason (Spam or scam; Harassment or
+  bullying; Hate speech; Sexual or violent content; Spoilers without
+  warning; Something else) and optional details, then thanks the reader,
+  hides the item for them at once and offers "Also block <name>".
+- **Block**: a post's `…` menu, a comment's menu and a reader's profile
+  menu, after a confirmation. Settings → Friends and privacy → **Blocked
+  readers** lists everyone blocked, with Unblock. A blocked reader's
+  profile shows "You've blocked this reader" with Unblock.
+
+### What blocking does
+
+In one batch, `SocialRepository.block` writes `users/{me}/blocked/{them}`,
+deletes the friendship on both sides and deletes pending friend requests in
+both directions.
+
+- **For the blocker (app)**: the blocked reader's posts, comments and
+  replies (a hidden top-level comment takes its replies with it), reactions
+  lists, reviews, profile, friend search results and incoming requests are
+  hidden everywhere (`contentFilterProvider`). Feeds skip them while pages
+  fill (`MergedPager.where`), so pages stay full; at most 150 hidden items
+  are skipped per page, so a feed of only hidden posts cannot read a whole
+  collection at once. Counts (reactions, comments, average ratings) still
+  include them.
+- **For the blocked reader (rules)**: `isBlockedBy(owner)` checks
+  `users/{owner}/blocked/{auth.uid}`. They cannot react to or comment on the
+  blocker's posts, reply to the blocker's comments, send the blocker a
+  friend request, or read the blocker's friends-only posts (even if a
+  friendship document somehow survived). Removing their own existing
+  reaction and deleting their own old comments still work, so counters
+  never get stuck. The counter pairing described in "Counters" is
+  unchanged: when the reaction/comment rule refuses the write, the paired
+  counter change on the post fails with it. They are not told they were
+  blocked.
+- Reported items are remembered per account in cloud settings
+  (`hidden_reported`: the newest 300 keys such as `post:{id}`,
+  `comment:{postId}/{id}`, `review:{bookKey}/{uid}`, `profile:{uid}`), so
+  they stay hidden on every device. A reported profile can be shown again
+  with "View profile anyway".
+
+### Reviewing reports (owner)
+
+1. Firebase console → **Firestore Database** → `reports`. Filter by
+   `reason`, `targetType` or `targetUid` (a reader reported many times is
+   worth a closer look). `snapshot` shows what was reported even if it was
+   deleted since.
+2. Open the reported content:
+   - post: `posts/{postId}`; comment: `posts/{postId}/comments/{commentId}`;
+   - review: `books/{bookKey}/reviews/{targetUid}` (its feed post is
+     `posts/{targetUid}_review_{bookKey}`);
+   - profile: `profiles/{targetUid}` (photo in `avatars/{targetUid}`).
+3. To remove content, delete the document in the console:
+   - a comment: also lower the post's `commentCount` by one (edit the
+     number field) so the count stays right;
+   - a post: its `comments` and `reactions` subcollections are no longer
+     shown anywhere; delete them too to keep things tidy;
+   - a review: also delete its feed post (above);
+   - a profile: rather than deleting it (the username stays claimed and the
+     app would ask for a new one), edit `displayName` / `bio` and delete
+     `avatars/{targetUid}` (set `hasPhoto` to false).
+4. For repeated or serious abuse, disable the account in **Authentication**
+   → Users (search by the uid from `targetUid`). Disabled accounts cannot
+   sign in; their existing content stays until you remove it.
+5. Delete the report document when it is handled. Clients can never read
+   reports, so nothing else needs to change.
+
+The console (and the Admin SDK) bypass security rules, so moderation needs
+no app changes. Deploy rules and indexes with
+`firebase deploy --only firestore`.
+
+### Checking the rules
+
+`tools/seed/check-moderation.mjs` runs about 50 allow/deny checks against
+the emulator (blocked readers reacting, commenting, replying, sending
+requests, reading friends-only posts or the block list; every report
+validation) and checks that counters still match after blocking. It needs
+Java 21+ for the emulator:
+
+```bash
+cd tools/seed && npm install && cd ../..
+firebase emulators:exec --only auth,firestore --project demo-bookmunity \
+  "node tools/seed/check-moderation.mjs --emulator"
+```

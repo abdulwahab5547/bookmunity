@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
+import '../data/moderation_providers.dart';
 import '../data/social_models.dart';
 import '../data/social_providers.dart';
 import 'choose_username_screen.dart';
@@ -295,6 +296,12 @@ class _UserSearchState extends ConsumerState<_UserSearch> {
 
   @override
   Widget build(BuildContext context) {
+    // Blocked readers never show up in search.
+    final blocked = ref.watch(blockedUidsProvider);
+    final results = [
+      for (final profile in _results)
+        if (!blocked.contains(profile.uid)) profile,
+    ];
     final friends = {
       for (final friend
           in ref.watch(friendsProvider).valueOrNull ?? const <Friend>[])
@@ -330,16 +337,16 @@ class _UserSearchState extends ConsumerState<_UserSearch> {
         if (_error != null)
           Padding(padding: const EdgeInsets.all(16), child: Text(_error!)),
         Expanded(
-          child: _query.isNotEmpty && !_searching && _results.isEmpty
+          child: _query.isNotEmpty && !_searching && results.isEmpty
               ? const EmptyState(
                   icon: Icons.person_search_outlined,
                   title: 'No one found',
                   message: 'Check the spelling of the username.',
                 )
               : ListView.builder(
-                  itemCount: _results.length,
+                  itemCount: results.length,
                   itemBuilder: (context, index) {
-                    final profile = _results[index];
+                    final profile = results[index];
                     final Widget trailing;
                     if (friends.contains(profile.uid)) {
                       trailing = const Text('Friends');

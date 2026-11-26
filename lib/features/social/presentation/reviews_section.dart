@@ -5,8 +5,11 @@ import '../../../core/db/app_database.dart';
 import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
 import '../../../design/formatters.dart';
+import '../data/moderation_models.dart';
+import '../data/moderation_providers.dart';
 import '../data/social_models.dart';
 import '../data/social_providers.dart';
+import 'community_widgets.dart';
 import 'friends_screen.dart';
 import 'friend_profile_screen.dart';
 import 'user_avatar.dart';
@@ -27,6 +30,7 @@ class ReviewsSection extends ConsumerWidget {
     }
     final reviews = ref.watch(reviewsProvider(book.bookKey));
     final me = ref.watch(myProfileProvider).valueOrNull;
+    final filter = ref.watch(contentFilterProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -47,8 +51,13 @@ class ReviewsSection extends ConsumerWidget {
             final mine = items
                 .where((review) => review.uid == repository.uid)
                 .firstOrNull;
+            // Blocked readers' and reported reviews are left out.
             final others = items
-                .where((review) => review.uid != repository.uid)
+                .where(
+                  (review) =>
+                      review.uid != repository.uid &&
+                      filter.showsReview(book.bookKey, review),
+                )
                 .toList();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,7 +108,16 @@ class ReviewsSection extends ConsumerWidget {
                 for (final review in others)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _ReviewCard(review: review),
+                    child: _ReviewCard(
+                      review: review,
+                      menu: ReviewMenu(
+                        target: ReportTarget.review(
+                          book.bookKey,
+                          review,
+                          title: book.title,
+                        ),
+                      ),
+                    ),
                   ),
               ],
             );
@@ -198,11 +216,19 @@ class _Stars extends StatelessWidget {
 }
 
 class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.review, this.mine = false, this.onEdit});
+  const _ReviewCard({
+    required this.review,
+    this.mine = false,
+    this.onEdit,
+    this.menu,
+  });
 
   final Review review;
   final bool mine;
   final VoidCallback? onEdit;
+
+  /// Report/block menu on other readers' reviews.
+  final Widget? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +265,8 @@ class _ReviewCard extends StatelessWidget {
                   icon: const Icon(Icons.edit_outlined, size: 18),
                   onPressed: onEdit,
                 )
+              else if (menu != null)
+                menu!
               else
                 const SizedBox(width: 8),
             ],

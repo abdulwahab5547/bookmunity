@@ -8,6 +8,7 @@ import '../design/brutal_widgets.dart';
 import '../features/dictionary/dictionaries_screen.dart';
 import '../features/reader/presentation/widgets/reader_settings_sheet.dart';
 import '../features/social/data/social_providers.dart';
+import '../features/social/presentation/blocked_readers_screen.dart';
 import '../features/social/presentation/friends_screen.dart';
 import '../features/social/presentation/my_profile_screen.dart';
 import '../features/social/presentation/user_avatar.dart';
@@ -149,6 +150,17 @@ class SettingsScreen extends ConsumerWidget {
             onChanged: (value) =>
                 ref.read(shareActivityProvider.notifier).set(value),
           ),
+          if (profile != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.block),
+              title: const Text('Blocked readers'),
+              subtitle: const Text('People you blocked, and unblocking them'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const BlockedReadersScreen()),
+              ),
+            ),
           const SizedBox(height: 16),
           const SectionLabel('Library'),
           ListTile(

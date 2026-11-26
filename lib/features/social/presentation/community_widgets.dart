@@ -8,10 +8,13 @@ import '../../../design/formatters.dart';
 import '../../achievements/domain/badges.dart';
 import '../data/community_models.dart';
 import '../data/community_providers.dart';
+import '../data/moderation_models.dart';
+import '../data/moderation_providers.dart';
 import '../data/social_models.dart';
 import '../data/social_providers.dart';
 import 'book_page_screen.dart';
 import 'friend_profile_screen.dart';
+import 'moderation_widgets.dart';
 import 'post_detail_screen.dart';
 import 'user_avatar.dart';
 
@@ -249,6 +252,10 @@ class _PostCardState extends ConsumerState<PostCard> {
     final live = ref.watch(postProvider(widget.post.id));
     // Once the live document is known to be gone, hide the card.
     if (live.hasValue && live.value == null) return const SizedBox.shrink();
+    // Blocked readers' and reported posts disappear at once.
+    if (!ref.watch(contentFilterProvider).showsPost(widget.post)) {
+      return const SizedBox.shrink();
+    }
     final stored = live.valueOrNull ?? widget.post;
     final mine = ref.watch(myReactionProvider(widget.post.id)).valueOrNull;
     final reaction = _saving ? _pending : mine;
@@ -264,7 +271,11 @@ class _PostCardState extends ConsumerState<PostCard> {
         children: [
           _PostHeader(
             post: post,
-            onDelete: post.authorUid == myUid ? () => _delete(post) : null,
+            mine: post.authorUid == myUid,
+            onDelete: () => _delete(post),
+            onReport: () => showReportSheet(context, ReportTarget.post(post)),
+            onBlock: () =>
+                confirmBlock(context, ref, ReportTarget.post(post).reader),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
@@ -363,10 +374,21 @@ class _PostCardState extends ConsumerState<PostCard> {
 }
 
 class _PostHeader extends StatelessWidget {
-  const _PostHeader({required this.post, this.onDelete});
+  const _PostHeader({
+    required this.post,
+    required this.mine,
+    required this.onDelete,
+    required this.onReport,
+    required this.onBlock,
+  });
 
   final Post post;
-  final VoidCallback? onDelete;
+
+  /// The user's own post: it can be deleted, not reported.
+  final bool mine;
+  final VoidCallback onDelete;
+  final VoidCallback onReport;
+  final VoidCallback onBlock;
 
   @override
   Widget build(BuildContext context) {
@@ -457,17 +479,32 @@ class _PostHeader extends StatelessWidget {
             ),
           ),
         ),
-        if (onDelete != null)
-          PopupMenuButton<String>(
-            tooltip: 'Post options',
-            icon: const Icon(Icons.more_horiz, size: 20),
-            onSelected: (_) => onDelete!(),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'delete', child: Text('Delete post')),
+        PopupMenuButton<ContentAction>(
+          tooltip: 'Post options',
+          icon: const Icon(Icons.more_horiz, size: 20),
+          onSelected: (action) => switch (action) {
+            ContentAction.delete => onDelete(),
+            ContentAction.report => onReport(),
+            ContentAction.block => onBlock(),
+          },
+          itemBuilder: (_) => [
+            if (mine)
+              const PopupMenuItem(
+                value: ContentAction.delete,
+                child: Text('Delete post'),
+              )
+            else ...[
+              const PopupMenuItem(
+                value: ContentAction.report,
+                child: Text('Report post'),
+              ),
+              PopupMenuItem(
+                value: ContentAction.block,
+                child: Text('Block $name'),
+              ),
             ],
-          )
-        else
-          const SizedBox(width: 8),
+          ],
+        ),
       ],
     );
   }
@@ -889,19 +926,35 @@ class _FeedFooter extends StatelessWidget {
   }
 }
 
-/// A rating/review card with the reviewer and optionally the book.
-class ReviewTile extends StatelessWidget {
-  const ReviewTile({required this.review, this.book, super.key});
+/// A rating/review card with the reviewer and optionally the book. Other
+/// readers' reviews can be reported; blocked readers' and reported reviews
+/// are not shown.
+class ReviewTile extends ConsumerWidget {
+  const ReviewTile({
+    required this.review,
+    this.book,
+    this.bookKey = '',
+    super.key,
+  });
 
   final Review review;
 
   /// Shown instead of the reviewer (on a reader's profile).
   final BookRef? book;
 
+  /// The reviewed book's key when [book] is not given (book pages).
+  final String bookKey;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final book = this.book;
+    final key = book?.bookKey ?? bookKey;
+    if (!ref.watch(contentFilterProvider).showsReview(key, review)) {
+      return const SizedBox.shrink();
+    }
+    final myUid = ref.watch(communityRepositoryProvider)?.uid;
+    final reportable = myUid != null && review.uid != myUid && key.isNotEmpty;
     return BrutalCard(
       padding: const EdgeInsets.all(12),
       onTap: book == null
@@ -951,8 +1004,44 @@ class ReviewTile extends StatelessWidget {
               ],
             ),
           ),
+          if (reportable)
+            ReviewMenu(
+              target: ReportTarget.review(key, review, title: book?.title),
+            ),
         ],
       ),
     );
   }
+}
+
+/// "Report review" / "Block name" for someone else's review.
+class ReviewMenu extends ConsumerWidget {
+  const ReviewMenu({required this.target, super.key});
+
+  final ReportTarget target;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      PopupMenuButton<ContentAction>(
+        tooltip: 'Review options',
+        icon: const Icon(Icons.more_horiz, size: 20),
+        padding: EdgeInsets.zero,
+        onSelected: (action) {
+          if (action == ContentAction.report) {
+            showReportSheet(context, target);
+          } else if (action == ContentAction.block) {
+            confirmBlock(context, ref, target.reader);
+          }
+        },
+        itemBuilder: (_) => [
+          const PopupMenuItem(
+            value: ContentAction.report,
+            child: Text('Report review'),
+          ),
+          PopupMenuItem(
+            value: ContentAction.block,
+            child: Text('Block ${target.reader.name}'),
+          ),
+        ],
+      );
 }
