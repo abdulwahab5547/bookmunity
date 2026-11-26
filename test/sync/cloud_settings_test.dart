@@ -134,4 +134,22 @@ void main() {
     notifier.dispose();
     theme.dispose();
   });
+
+  test('after stop nothing is uploaded or cached again', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await open('alice');
+    settings.set('app_theme_mode', 'dark');
+    await settle(3);
+    expect(remoteValues(), {'app_theme_mode': 'dark'});
+
+    final preferences = await SharedPreferences.getInstance();
+    settings.stop();
+    await preferences.remove(CloudSettingsController.cacheKeyFor('alice'));
+    settings.set('app_theme_mode', 'light');
+    settings.dispose();
+    await settle(3);
+
+    expect(remoteValues(), {'app_theme_mode': 'dark'});
+    expect(preferences.getString('cloud_settings.alice'), isNull);
+  });
 }

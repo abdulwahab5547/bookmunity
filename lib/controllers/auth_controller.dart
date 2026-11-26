@@ -130,6 +130,100 @@ class AuthController {
   // CURRENT USER
   User? get currentUser => _auth.currentUser;
 
+  // RE-AUTHENTICATION AND ACCOUNT DELETION
+
+  /// How the signed-in user confirms it is them before a sensitive change.
+  ReauthMethod get reauthMethod {
+    final providers = {
+      for (final info in currentUser?.providerData ?? const <UserInfo>[])
+        info.providerId,
+    };
+    if (providers.contains(EmailAuthProvider.PROVIDER_ID)) {
+      return ReauthMethod.password;
+    }
+    if (providers.contains(GoogleAuthProvider.PROVIDER_ID)) {
+      return ReauthMethod.google;
+    }
+    return ReauthMethod.unsupported;
+  }
+
+  /// Confirms the signed-in password account with its password.
+  Future<void> reauthenticateWithPassword(String password) async {
+    final user = currentUser;
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw Exception('Please sign in again first.');
+    }
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: email, password: password.trim()),
+      );
+    } on FirebaseAuthException catch (e) {
+      throw Exception(_getReauthError(e.code));
+    }
+  }
+
+  /// Confirms the signed-in Google account by picking it again. Returns
+  /// false if the user closed the account picker.
+  Future<bool> reauthenticateWithGoogle() async {
+    final user = currentUser;
+    if (user == null) throw Exception('Please sign in again first.');
+    try {
+      await _initGoogle();
+      final account = await GoogleSignIn.instance.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null) {
+        throw Exception('Google did not return a sign-in token. Try again.');
+      }
+      await user.reauthenticateWithCredential(
+        GoogleAuthProvider.credential(idToken: idToken),
+      );
+      return true;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled ||
+          e.code == GoogleSignInExceptionCode.interrupted) {
+        return false;
+      }
+      throw Exception(
+        'Google sign-in failed${e.description == null ? '' : ': ${e.description}'}',
+      );
+    } on FirebaseAuthException catch (e) {
+      throw Exception(_getReauthError(e.code));
+    }
+  }
+
+  /// Deletes the signed-in Firebase Auth user. Call right after
+  /// re-authenticating; Firebase refuses it when the last sign-in is old.
+  Future<void> deleteCurrentUser() async {
+    final user = currentUser;
+    if (user == null) return;
+    try {
+      await user.delete();
+    } on FirebaseAuthException catch (e) {
+      throw Exception(_getReauthError(e.code));
+    }
+  }
+
+  String _getReauthError(String code) {
+    switch (code) {
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Incorrect password. Please try again.';
+
+      case 'user-mismatch':
+        return 'That is a different account. Please choose the account '
+            'you are signed in with.';
+
+      case 'requires-recent-login':
+      case 'user-token-expired':
+        return 'For your safety, please confirm it is you again and try '
+            'once more.';
+
+      default:
+        return _getFirebaseError(code);
+    }
+  }
+
   // FIREBASE ERROR HANDLING
   String _getFirebaseError(String code) {
     switch (code) {
@@ -170,3 +264,7 @@ class AuthController {
     }
   }
 }
+
+/// How an account proves it is the owner again (see
+/// [AuthController.reauthMethod]).
+enum ReauthMethod { password, google, unsupported }

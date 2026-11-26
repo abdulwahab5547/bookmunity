@@ -99,6 +99,13 @@ class SyncEngine {
     return _run(_push);
   }
 
+  /// Stops syncing and waits for a push that is already running, so nothing
+  /// is written to the cloud afterwards (used before deleting the account).
+  Future<void> stop() async {
+    dispose();
+    await _queue.timeout(const Duration(seconds: 15), onTimeout: () {});
+  }
+
   void dispose() {
     _disposed = true;
     _timer?.cancel();

@@ -79,8 +79,12 @@ class CloudSettingsController extends StateNotifier<CloudSettings> {
   StreamSubscription<RemoteSnapshot>? _subscription;
   Timer? _pushTimer;
   Future<void>? _loading;
+  bool _stopped = false;
 
-  String get _cacheKey => 'cloud_settings.$scope';
+  String get _cacheKey => cacheKeyFor(scope);
+
+  /// SharedPreferences key of the local settings cache for [scope].
+  static String cacheKeyFor(String scope) => 'cloud_settings.$scope';
 
   Future<void> load() => _loading ??= _load();
 
@@ -111,7 +115,7 @@ class CloudSettingsController extends StateNotifier<CloudSettings> {
     if (!mounted) return;
     state = CloudSettings(values: values, stamps: stamps, loaded: true);
     await _saveCache();
-    if (!mounted) return;
+    if (!mounted || _stopped) return;
     _subscription = store
         ?.watch(SyncCollections.private)
         .listen(
@@ -174,8 +178,18 @@ class CloudSettingsController extends StateNotifier<CloudSettings> {
     if (_pending.isNotEmpty) _schedulePush();
   }
 
+  /// Stops syncing settings for good and drops anything not yet sent, so
+  /// the cloud document and the local cache are not written again (used
+  /// before deleting the account).
+  void stop() {
+    _stopped = true;
+    _pushTimer?.cancel();
+    _subscription?.cancel();
+    _pending.clear();
+  }
+
   void _schedulePush() {
-    if (store == null) return;
+    if (store == null || _stopped) return;
     _pushTimer?.cancel();
     _pushTimer = Timer(pushDelay, () => unawaited(push()));
   }
@@ -184,7 +198,7 @@ class CloudSettingsController extends StateNotifier<CloudSettings> {
   /// other features or devices are left alone.
   Future<void> push() async {
     final target = store;
-    if (target == null || _pending.isEmpty) return;
+    if (target == null || _pending.isEmpty || _stopped) return;
     final sent = state;
     final keys = _pending.toList();
     final stamps = {for (final key in keys) key: sent.stamps[key] ?? 0};
@@ -217,6 +231,7 @@ class CloudSettingsController extends StateNotifier<CloudSettings> {
   }
 
   Future<void> _saveCache([CloudSettings? snapshot]) async {
+    if (_stopped) return;
     final settings = snapshot ?? state;
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(
