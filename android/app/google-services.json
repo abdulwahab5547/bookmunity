@@ -14,6 +14,30 @@
       },
       "oauth_client": [
         {
+          "client_id": "162786744614-6tdpjvbhtdv1igsmkjqerbabtg2rp83l.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bookmunity.app",
+            "certificate_hash": "cf34958dc9442df52f8ede6d66ef67e1d4b93e2d"
+          }
+        },
+        {
+          "client_id": "162786744614-k8si5ici799qq91vmmsdpv5n7oqinsi4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bookmunity.app",
+            "certificate_hash": "6568d2a5e67a49f4e4142b83646895871fcd2925"
+          }
+        },
+        {
+          "client_id": "162786744614-ouf44jgmuai9sodpm0o084ob74jvspn2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bookmunity.app",
+            "certificate_hash": "55685207d031bc458ace2586cdf32c5d4553927e"
+          }
+        },
+        {
           "client_id": "162786744614-9u958ckvbe1fnoptjmik183tdi13duut.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -31,10 +55,10 @@
               "client_type": 3
             },
             {
-              "client_id": "162786744614-p9277snncsdon1kiup8pd8677ia4usp3.apps.googleusercontent.com",
+              "client_id": "162786744614-66reustj99k38a00o221pi5bqamp46o2.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.example.bookmunity"
+                "bundle_id": "com.bookmunity.app"
               }
             }
           ]
