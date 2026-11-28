@@ -22,6 +22,22 @@
           }
         },
         {
+          "client_id": "162786744614-dgehoemssra03k494p0lsp8mfu6cqpne.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bookmunity.app",
+            "certificate_hash": "74ce4584e3d65b32b9f085963a4ade3d3932d8f2"
+          }
+        },
+        {
+          "client_id": "162786744614-jp6thr1iukep3st1ou3pv2leu9sun6gf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bookmunity.app",
+            "certificate_hash": "ff87cca052f252842ea38ebc3b4fd90d3182a238"
+          }
+        },
+        {
           "client_id": "162786744614-k8si5ici799qq91vmmsdpv5n7oqinsi4.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
