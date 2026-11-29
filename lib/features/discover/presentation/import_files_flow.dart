@@ -1,27 +1,52 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/import/epub_import_service.dart';
 import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
+import '../../plus/data/pdf_allowance.dart';
+import '../../plus/presentation/paywall_screen.dart';
 
 /// "Add book": picks EPUB or PDF files and imports them. PDFs are
 /// converted on the device behind a progress dialog that can be cancelled;
 /// a cancelled PDF is skipped. Scanned PDFs get a short explanation.
+///
+/// Free readers get [PdfAllowance.freePerMonth] PDFs a month; past that the
+/// Plus paywall opens, and the PDF is skipped unless they subscribe.
 Future<List<ImportResult>> pickAndImportBooks(
   BuildContext context,
+  WidgetRef ref,
   EpubImportService service,
 ) async {
   final files = await service.pickFiles();
   final results = <ImportResult>[];
+  var declinedPlus = false;
   for (final file in files) {
     if (!context.mounted) break;
     if (!file.name.toLowerCase().endsWith('.pdf')) {
       results.add(await service.importFile(file));
       continue;
     }
+    if (!canImportPdf(ref)) {
+      // Ask once per pick, not once per extra PDF.
+      if (declinedPlus) continue;
+      final unlocked = await showPlusPaywall(
+        context,
+        reason:
+            'You have converted ${PdfAllowance.freePerMonth} PDFs this month. '
+            'Plus gives you unlimited PDF imports, or wait until next month '
+            'for ${PdfAllowance.freePerMonth} more.',
+      );
+      if (!unlocked) {
+        declinedPlus = true;
+        continue;
+      }
+      if (!context.mounted) break;
+    }
     final result = await _importPdf(context, service, file);
     if (result == null) continue;
+    if (!result.duplicate) recordPdfImport(ref);
     results.add(result);
     if (result.scannedPdf && !result.duplicate && context.mounted) {
       await showDialog<void>(

@@ -26,3 +26,28 @@ copyrighted, so a restored book shows "Not on this device" with a
 "Download again" (Discover books) or "Import file" action. Details in
 `docs/cloud-data.md`.
 
+
+## Bookmunity Plus
+
+Plus is an optional subscription sold through Google Play and the App
+Store and managed with RevenueCat (`lib/features/plus/`). Both plans unlock
+one RevenueCat entitlement, `plus`; the app only asks whether the reader
+has it. Purchases are tied to the Firebase uid, so Plus follows the account
+to another phone.
+
+Plus is off unless the build carries a RevenueCat key:
+
+```sh
+flutter build appbundle --dart-define=REVENUECAT_GOOGLE_KEY=goog_xxx
+```
+
+Without a key there is no paywall and nothing is locked, so builds made
+before the store products exist behave like the free app. In debug builds,
+`--dart-define=PLUS_PREVIEW=true` runs Plus against a fake store.
+
+Nothing that was free becomes paid. Plus adds unlimited PDF imports (free
+readers get 3 a month, counted in the synced settings), four more page
+colours (which fall back to Light only once Plus is known to have lapsed,
+never while it is still being checked), and a supporter badge. The badge is
+the `plus` field on the public profile; only the server writes it, and the
+rules stop the app from setting or changing it.

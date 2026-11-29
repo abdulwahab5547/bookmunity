@@ -8,6 +8,7 @@ import '../design/brutal_widgets.dart';
 import '../features/account/presentation/delete_account_section.dart';
 import '../features/dictionary/dictionaries_screen.dart';
 import '../features/legal/legal_links.dart';
+import '../features/plus/presentation/plus_settings_section.dart';
 import '../features/reader/presentation/widgets/reader_settings_sheet.dart';
 import '../features/social/data/social_providers.dart';
 import '../features/social/presentation/blocked_readers_screen.dart';
@@ -113,7 +114,7 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: Text(
               '${reader.fontSize.round()} pt · '
               '${reader.flow == ReaderFlow.paginated ? 'Pages' : 'Scroll'} · '
-              '${reader.theme.name[0].toUpperCase()}${reader.theme.name.substring(1)}',
+              '${reader.theme.label}',
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => showReaderSettingsSheet(context),
@@ -175,6 +176,7 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => _refreshAll(context, ref),
           ),
           const SizedBox(height: 16),
+          const PlusSettingsSection(),
           const LegalLinksSection(),
           const SizedBox(height: 24),
           BrutalPressable(

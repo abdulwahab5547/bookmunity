@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
 import '../../../design/formatters.dart';
+import '../../plus/presentation/plus_tag.dart';
 import '../data/moderation_models.dart';
 import '../data/moderation_providers.dart';
 import '../data/social_models.dart';
@@ -233,7 +234,16 @@ class ProfileHeader extends StatelessWidget {
           style: theme.textTheme.titleLarge,
           textAlign: TextAlign.center,
         ),
-        Text('@${profile.username}', style: theme.textTheme.bodySmall),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('@${profile.username}', style: theme.textTheme.bodySmall),
+            if (profile.plus) ...[
+              const SizedBox(width: 6),
+              const PlusTag.supporter(),
+            ],
+          ],
+        ),
         if (profile.bio.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(

@@ -8,6 +8,7 @@ import 'core/sync/sync_providers.dart';
 import 'firebase_options.dart';
 import 'design/brutal_theme.dart';
 import 'features/achievements/data/achievement_service.dart';
+import 'features/plus/data/plus_providers.dart';
 import 'features/social/data/social_providers.dart';
 import 'providers/settings_providers.dart';
 import 'screens/auth_gate.dart';
@@ -74,6 +75,9 @@ class BookmunityApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Signs the store in with the account from the start, so Plus is known
+    // before the reader reaches a locked feature.
+    ref.listen(plusStateProvider, (_, _) {});
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Bookmunity',

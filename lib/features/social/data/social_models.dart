@@ -32,6 +32,7 @@ class Profile {
     required this.badgeCount,
     this.bio = '',
     this.hasPhoto = false,
+    this.plus = false,
     this.createdAt,
   });
 
@@ -47,6 +48,7 @@ class Profile {
       badgeCount: _int(data['badgeCount']),
       bio: _str(data['bio']),
       hasPhoto: data['hasPhoto'] == true,
+      plus: data['plus'] == true,
       createdAt: _time(data['createdAt']),
     );
   }
@@ -65,6 +67,10 @@ class Profile {
   /// Whether the user uploaded a photo (stored in `avatars/{uid}`). When
   /// false the generated cute avatar is shown instead.
   final bool hasPhoto;
+
+  /// Bookmunity Plus supporter. Written only by the server from the
+  /// store's records (the rules stop the app from setting it).
+  final bool plus;
   final DateTime? createdAt;
 
   static const maxBioLength = 160;

@@ -56,6 +56,7 @@ dependencies:
   pdfrx_engine: ^0.4.7
   google_sign_in: ^7.2.0
   url_launcher: ^6.3.3
+  purchases_flutter: ^12.0.0
 
 dev_dependencies:
   flutter_test:

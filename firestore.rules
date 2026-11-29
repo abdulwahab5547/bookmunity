@@ -133,9 +133,11 @@ service cloud.firestore {
 
     function isValidProfile(uid) {
       let data = incoming();
+      // `plus` (the Bookmunity Plus supporter badge) is written only by
+      // the server; create and update below stop the app from touching it.
       return data.keys().hasOnly(['uid', 'username', 'usernameLower', 'displayName',
           'booksFinished', 'currentStreak', 'longestStreak', 'badgeCount',
-          'bio', 'hasPhoto', 'createdAt', 'updatedAt'])
+          'bio', 'hasPhoto', 'plus', 'createdAt', 'updatedAt'])
         && data.keys().hasAll(['uid', 'username', 'usernameLower', 'displayName',
           'booksFinished', 'currentStreak', 'longestStreak', 'badgeCount',
           'createdAt', 'updatedAt'])
@@ -223,6 +225,7 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create: if isOwner(uid)
         && isValidProfile(uid)
+        && !('plus' in incoming())
         && incoming().createdAt == request.time
         // The username must be claimed for this user in the same batch.
         && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.uid == uid;
@@ -230,7 +233,7 @@ service cloud.firestore {
         && isValidProfile(uid)
         && uidNotModified()
         && !incoming().diff(resource.data).affectedKeys()
-            .hasAny(['username', 'usernameLower', 'createdAt']);
+            .hasAny(['username', 'usernameLower', 'createdAt', 'plus']);
       allow delete: if false;
     }
 

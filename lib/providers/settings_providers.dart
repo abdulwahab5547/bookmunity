@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/sync/cloud_settings.dart';
+import '../features/plus/data/plus_providers.dart';
 
 // Reader and app settings live in the account's cloud settings map
 // (`users/{uid}/private/settings`, cached on the device). These notifiers are
@@ -11,9 +12,23 @@ import '../core/sync/cloud_settings.dart';
 final settingsProvider =
     StateNotifierProvider<SettingsNotifier, ReaderSettings>((ref) {
       final store = ref.watch(cloudSettingsProvider.notifier);
+      // A Plus page colour falls back to Light once Plus is known to have
+      // lapsed; the saved choice is kept and comes back with Plus.
       final notifier = SettingsNotifier(store)
-        ..apply(ref.read(cloudSettingsProvider));
-      ref.listen(cloudSettingsProvider, (_, next) => notifier.apply(next));
+        ..apply(
+          ref.read(cloudSettingsProvider),
+          plusLapsed: ref.read(plusLapsedProvider),
+        );
+      ref.listen(
+        cloudSettingsProvider,
+        (_, next) =>
+            notifier.apply(next, plusLapsed: ref.read(plusLapsedProvider)),
+      );
+      ref.listen(
+        plusLapsedProvider,
+        (_, lapsed) =>
+            notifier.apply(ref.read(cloudSettingsProvider), plusLapsed: lapsed),
+      );
       return notifier;
     });
 
@@ -28,7 +43,28 @@ final appThemeModeProvider =
 
 enum ReaderFlow { paginated, scrolled }
 
-enum ReaderTheme { light, sepia, dark }
+enum ReaderTheme {
+  light,
+  sepia,
+  dark,
+  paper,
+  sage,
+  dusk,
+  night;
+
+  /// Page colours that come with Bookmunity Plus.
+  bool get isPlus => index > dark.index;
+
+  String get label => switch (this) {
+    light => 'Light',
+    sepia => 'Sepia',
+    dark => 'Dark',
+    paper => 'Paper',
+    sage => 'Sage',
+    dusk => 'Dusk',
+    night => 'Night',
+  };
+}
 
 enum ReaderFont { serif, sans }
 
@@ -141,7 +177,10 @@ class SettingsNotifier extends StateNotifier<ReaderSettings> {
   static const _orientation = 'reader_orientation';
 
   /// Reads the typed settings out of the generic map.
-  static ReaderSettings fromMap(CloudSettings settings) {
+  static ReaderSettings fromMap(
+    CloudSettings settings, {
+    bool plusLapsed = false,
+  }) {
     const defaults = ReaderSettings();
     double number(String key, double fallback, double min, double max) =>
         (settings.get<num>(key)?.toDouble() ?? fallback).clamp(min, max);
@@ -164,11 +203,14 @@ class SettingsNotifier extends StateNotifier<ReaderSettings> {
         ReaderSettings.minMargin,
         ReaderSettings.maxMargin,
       ),
-      theme: _enumByName(
+      theme: switch (_enumByName(
         ReaderTheme.values,
         settings.get<String>(_theme),
         defaults.theme,
-      ),
+      )) {
+        final theme when plusLapsed && theme.isPlus => defaults.theme,
+        final theme => theme,
+      },
       flow: _enumByName(
         ReaderFlow.values,
         settings.get<String>(_flow),
@@ -189,8 +231,8 @@ class SettingsNotifier extends StateNotifier<ReaderSettings> {
     );
   }
 
-  void apply(CloudSettings settings) {
-    final next = fromMap(settings);
+  void apply(CloudSettings settings, {bool plusLapsed = false}) {
+    final next = fromMap(settings, plusLapsed: plusLapsed);
     if (mounted && next != state) state = next;
   }
 

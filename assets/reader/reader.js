@@ -11,10 +11,18 @@
 (function () {
   "use strict";
 
+  // `plain` pages keep the book's own text colours; the others recolour
+  // them so hard-coded black text stays readable. `dark` pages use the
+  // dark highlight blend and dim images. Paper, sage, dusk and night are
+  // Bookmunity Plus themes; must match ReaderPalette in Flutter.
   var THEMES = {
-    light: {bg: "#F7F4EE", fg: "#2B2B2B", link: "#4A6FA5", blend: "multiply"},
+    light: {bg: "#F7F4EE", fg: "#2B2B2B", link: "#4A6FA5", blend: "multiply", plain: true},
     sepia: {bg: "#F1E7D0", fg: "#4A3B2A", link: "#8A5A2B", blend: "multiply"},
-    dark: {bg: "#1C1B19", fg: "#DAD5CB", link: "#9DB4D8", blend: "screen"}
+    dark: {bg: "#1C1B19", fg: "#DAD5CB", link: "#9DB4D8", blend: "screen", dark: true},
+    paper: {bg: "#FDFDFB", fg: "#1F1F1F", link: "#3D63A0", blend: "multiply", plain: true},
+    sage: {bg: "#E4EBDD", fg: "#2F3B2C", link: "#4D6B3C", blend: "multiply"},
+    dusk: {bg: "#262B35", fg: "#D6DBE4", link: "#9DB4D8", blend: "screen", dark: true},
+    night: {bg: "#000000", fg: "#BDB8AE", link: "#8FA6C9", blend: "screen", dark: true}
   };
   var FONTS = {
     serif: "Georgia, 'Times New Roman', serif",
@@ -87,7 +95,7 @@
     document.documentElement.style.background = t.bg;
     document.body.style.background = t.bg;
     document.body.style.color = t.fg;
-    document.body.className = "theme-" + settings.theme;
+    document.body.className = "theme-" + settings.theme + (t.dark ? " theme-dark" : "");
     pageEl().style.background = t.bg;
     var v = viewer();
     v.style.top = INSET_TOP + "px";
@@ -112,12 +120,12 @@
       "a, a:visited { color: " + t.link + " !important; }",
       "::selection { background: rgba(242, 209, 107, 0.55); }"
     ];
-    if (settings.theme !== "light") {
+    if (!t.plain) {
       // Many books hard-code black text; keep it readable on dark/sepia pages.
       lines.push("body * { color: inherit !important; background-color: transparent !important; }");
       lines.push("a, a * { color: " + t.link + " !important; }");
     }
-    if (settings.theme === "dark") {
+    if (t.dark) {
       lines.push("img { opacity: 0.88; }");
     }
     if (isScrolled()) {

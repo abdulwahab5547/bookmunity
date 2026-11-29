@@ -52,7 +52,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     try {
       final service = await ref.read(importServiceProvider.future);
       if (!mounted) return;
-      final results = await pickAndImportBooks(context, service);
+      final results = await pickAndImportBooks(context, ref, service);
       if (!mounted || results.isEmpty) return;
       final duplicates = results.where((result) => result.duplicate).length;
       final added = results.length - duplicates;

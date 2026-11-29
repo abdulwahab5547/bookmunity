@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../providers/settings_providers.dart';
+import '../../../plus/data/plus_providers.dart';
+import '../../../plus/presentation/paywall_screen.dart';
+import '../../../plus/presentation/plus_tag.dart';
 import '../../domain/reader_palette.dart';
 
 Future<void> showReaderSettingsSheet(BuildContext context) {
@@ -22,6 +25,12 @@ class _ReaderSettingsSheet extends ConsumerWidget {
     final notifier = ref.read(settingsProvider.notifier);
     final theme = Theme.of(context);
     void update(ReaderSettings next) => notifier.update(next);
+    final plusOnSale = ref.watch(plusOnSaleProvider);
+    final plusLocked = ref.watch(plusLockedProvider);
+    final themes = [
+      for (final option in ReaderTheme.values)
+        if (!option.isPlus || plusOnSale) option,
+    ];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -88,16 +97,33 @@ class _ReaderSettingsSheet extends ConsumerWidget {
           const SizedBox(height: 8),
           Text('Page colour', style: theme.textTheme.titleSmall),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
             children: [
-              for (final option in ReaderTheme.values)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: _ThemeSwatch(
-                    option: option,
-                    selected: settings.theme == option,
-                    onTap: () => update(settings.copyWith(theme: option)),
-                  ),
+              for (final option in themes)
+                _ThemeSwatch(
+                  option: option,
+                  selected: settings.theme == option,
+                  locked: option.isPlus && plusLocked,
+                  onTap: () async {
+                    if (option.isPlus && plusLocked) {
+                      final unlocked = await showPlusPaywall(
+                        context,
+                        reason:
+                            'Paper, Sage, Dusk and Night are page colours '
+                            'that come with Bookmunity Plus.',
+                      );
+                      if (!unlocked) return;
+                    }
+                    // Read the settings again: they may have changed while
+                    // the paywall was open.
+                    ref
+                        .read(settingsProvider.notifier)
+                        .update(
+                          ref.read(settingsProvider).copyWith(theme: option),
+                        );
+                  },
                 ),
             ],
           ),
@@ -226,51 +252,56 @@ class _ThemeSwatch extends StatelessWidget {
   const _ThemeSwatch({
     required this.option,
     required this.selected,
+    required this.locked,
     required this.onTap,
   });
 
   final ReaderTheme option;
   final bool selected;
+  final bool locked;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = ReaderPalette.of(option);
     final scheme = Theme.of(context).colorScheme;
-    final label = switch (option) {
-      ReaderTheme.light => 'Light',
-      ReaderTheme.sepia => 'Sepia',
-      ReaderTheme.dark => 'Dark',
-    };
+    final label = option.label;
     return Semantics(
       button: true,
       selected: selected,
-      label: '$label page',
+      label: locked ? '$label page, Bookmunity Plus' : '$label page',
       child: GestureDetector(
         onTap: onTap,
         child: Column(
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: 56,
-              height: 40,
-              decoration: BoxDecoration(
-                color: palette.background,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: selected ? scheme.primary : scheme.outline,
-                  width: selected ? 2.5 : 1,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 56,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: palette.background,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: selected ? scheme.primary : scheme.outline,
+                      width: selected ? 2.5 : 1,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Aa',
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontFamily: 'serif',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                'Aa',
-                style: TextStyle(
-                  color: palette.foreground,
-                  fontFamily: 'serif',
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+                if (option.isPlus)
+                  const Positioned(top: -8, right: -6, child: PlusTag()),
+              ],
             ),
             const SizedBox(height: 4),
             Text(label, style: Theme.of(context).textTheme.labelSmall),

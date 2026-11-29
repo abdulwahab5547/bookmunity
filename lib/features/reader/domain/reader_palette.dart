@@ -36,6 +36,35 @@ class ReaderPalette {
       panel: Color(0xFF262522),
       isDark: true,
     ),
+    // Bookmunity Plus page colours.
+    ReaderTheme.paper => const ReaderPalette(
+      background: Color(0xFFFDFDFB),
+      foreground: Color(0xFF1F1F1F),
+      muted: Color(0xFF85837E),
+      panel: Color(0xFFFFFFFF),
+      isDark: false,
+    ),
+    ReaderTheme.sage => const ReaderPalette(
+      background: Color(0xFFE4EBDD),
+      foreground: Color(0xFF2F3B2C),
+      muted: Color(0xFF6E7D68),
+      panel: Color(0xFFEDF2E8),
+      isDark: false,
+    ),
+    ReaderTheme.dusk => const ReaderPalette(
+      background: Color(0xFF262B35),
+      foreground: Color(0xFFD6DBE4),
+      muted: Color(0xFF8A93A3),
+      panel: Color(0xFF2E3440),
+      isDark: true,
+    ),
+    ReaderTheme.night => const ReaderPalette(
+      background: Color(0xFF000000),
+      foreground: Color(0xFFBDB8AE),
+      muted: Color(0xFF7A766F),
+      panel: Color(0xFF141414),
+      isDark: true,
+    ),
   };
 
   final Color background;
