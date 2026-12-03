@@ -112,6 +112,18 @@ class CommunityRepository {
         for (final query in queries) _QuerySource(query),
       ], timeOf: (post) => post.createdAt);
 
+  /// The user's newest posts, live: their reaction and comment counts
+  /// drive the "new comment" and "new reactions" notifications.
+  Stream<List<Post>> watchMyRecentPosts({int limit = 20}) => _newestFirst
+      .where('authorUid', isEqualTo: uid)
+      .limit(limit)
+      .snapshots()
+      .map(
+        (snapshot) => [
+          for (final doc in snapshot.docs) ?Post.fromDoc(doc),
+        ],
+      );
+
   Stream<Post?> watchPost(String postId) =>
       _posts.doc(postId).snapshots().map(Post.fromDoc);
 

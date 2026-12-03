@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
+import '../../notifications/friend_alerts.dart';
 import '../data/community_providers.dart';
 import '../data/social_providers.dart';
 import 'choose_username_screen.dart';
@@ -52,8 +55,21 @@ class CommunityScreen extends ConsumerWidget {
 class _CommunityHome extends ConsumerWidget {
   const _CommunityHome();
 
+  static var _askedForNotifications = false;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!_askedForNotifications) {
+      // Friend alerts need permission: ask the first time Community opens.
+      _askedForNotifications = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(
+          askForNotificationsOnce(ref).catchError(
+            (Object error) => debugPrint('Notification permission: $error'),
+          ),
+        ),
+      );
+    }
     final incoming =
         ref.watch(incomingRequestsProvider).valueOrNull ?? const [];
     final hasFriends = ref.watch(friendUidsProvider).isNotEmpty;

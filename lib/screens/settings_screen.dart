@@ -8,6 +8,7 @@ import '../design/brutal_widgets.dart';
 import '../features/account/presentation/delete_account_section.dart';
 import '../features/dictionary/dictionaries_screen.dart';
 import '../features/legal/legal_links.dart';
+import '../features/notifications/notification_settings_section.dart';
 import '../features/plus/presentation/plus_settings_section.dart';
 import '../features/reader/presentation/widgets/reader_settings_sheet.dart';
 import '../features/social/data/social_providers.dart';
@@ -129,6 +130,8 @@ class SettingsScreen extends ConsumerWidget {
               MaterialPageRoute(builder: (_) => const DictionariesScreen()),
             ),
           ),
+          const SizedBox(height: 16),
+          const NotificationSettingsSection(),
           const SizedBox(height: 16),
           const SectionLabel('Friends and privacy'),
           if (profile == null)

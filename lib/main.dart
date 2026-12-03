@@ -9,6 +9,8 @@ import 'core/sync/sync_providers.dart';
 import 'firebase_options.dart';
 import 'design/brutal_theme.dart';
 import 'features/achievements/data/achievement_service.dart';
+import 'features/notifications/friend_alerts.dart';
+import 'features/notifications/reading_reminders.dart';
 import 'features/plus/data/plus_providers.dart';
 import 'features/social/data/social_providers.dart';
 import 'providers/settings_providers.dart';
@@ -81,6 +83,9 @@ class BookmunityApp extends ConsumerWidget {
     ref.listen(plusStateProvider, (_, _) {});
     // Finds web covers for imported books, so friends see them.
     ref.listen(coverBackfillProvider, (_, _) {});
+    // Phone notifications: reading reminders and friend alerts.
+    ref.listen(readingRemindersProvider, (_, _) {});
+    ref.listen(friendAlertsProvider, (_, _) {});
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Bookmunity',

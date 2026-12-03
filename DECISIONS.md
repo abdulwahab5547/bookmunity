@@ -51,3 +51,34 @@ colours (which fall back to Light only once Plus is known to have lapsed,
 never while it is still being checked), and a supporter badge. The badge is
 the `plus` field on the public profile; only the server writes it, and the
 rules stop the app from setting or changing it.
+
+## Discover sources
+
+Project Gutenberg's catalogue ships with the app
+(`assets/gutenberg/catalog.json.gz`, about 3 MB) and is searched on the
+phone. Gutendex, the free API used before, was often slow or down.
+Summaries and files still come from gutenberg.org, falling back to its
+official mirror, gutenberg.pglaf.org. Rebuild the catalogue before a
+release to pick up new books (`tools/gutenberg_index/build_index.py`).
+
+Modern books come from Open Library's full catalogue. They are under
+copyright, so the app never offers a file: readers shelve, rate and review
+them, import a copy they own, or follow links to Google Play Books, Amazon
+and Open Library's lending library.
+
+Books keep a web cover (`books.coverUrl`) so friends see real covers in
+posts and on shelves: the library's cover for Discover downloads, and an
+Open Library match (same title and author surname) for imported books.
+Covers are never uploaded from the phone.
+
+## Notifications
+
+Notifications are local (flutter_local_notifications); there is no push
+server yet. The daily reading reminder is planned a week ahead and skips
+days the reader already read. Friend alerts (requests, accepted requests,
+comments and reactions on the reader's posts) are shown while the app runs
+in the background, which in practice means Android for a while after
+leaving the app. Alerts with the app closed need Firebase Cloud Messaging
+sent by a Cloud Function, which needs the Blaze plan (and, on iOS, an APNs
+key from a paid Apple developer account).
+

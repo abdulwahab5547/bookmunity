@@ -30,7 +30,7 @@ Written only by the sync service in `lib/core/sync/`. Rules: the
 
 | Path | Read | Write | Fields |
 |---|---|---|---|
-| `users/{uid}/library/{bookDocId}` | signed in (public bookshelf) | owner | bookKey, title, author, genre?, shelf (`wantToRead` / `currentlyReading` / `finished`), progress (0–100, same as `Books.progressPercent`), addedAt, finishedAt?, lastOpenedAt?, sourceUrl?, fileHash? (SHA-256 of the EPUB), coverUrl? (reserved, not written yet), deleted (bool), updatedAt, syncedAt |
+| `users/{uid}/library/{bookDocId}` | signed in (public bookshelf) | owner | bookKey, title, author, genre?, shelf (`wantToRead` / `currentlyReading` / `finished`), progress (0–100, same as `Books.progressPercent`), addedAt, finishedAt?, lastOpenedAt?, sourceUrl?, fileHash? (SHA-256 of the EPUB), coverUrl? (https cover shown to friends: the Discover library's cover, or an Open Library match for imported books), deleted (bool), updatedAt, syncedAt |
 | `users/{uid}/readingState/{bookDocId}` | owner | owner | bookKey, lastCfi?, totalLocations?, updatedAt, syncedAt |
 | `users/{uid}/highlights/{remoteId}` | owner | owner | bookKey, cfiRange, selectedText (≤ 10000), color, note? (≤ 10000), chapterTitle?, createdAt, updatedAt, deleted, syncedAt |
 | `users/{uid}/bookmarks/{remoteId}` | owner | owner | bookKey, cfi, label?, percent, createdAt, updatedAt, deleted, syncedAt |
