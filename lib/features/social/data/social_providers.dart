@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/covers/book_covers.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/sync/cloud_settings.dart';
 import '../../achievements/data/achievement_service.dart';
@@ -176,15 +177,37 @@ class SocialActivity {
     }
   }
 
-  static BookRef bookRef(Book book) =>
-      BookRef(bookKey: book.bookKey, title: book.title, author: book.author);
+  static BookRef bookRef(Book book, {String coverUrl = ''}) => BookRef(
+    bookKey: book.bookKey,
+    title: book.title,
+    author: book.author,
+    coverUrl: coverUrl,
+  );
+
+  /// [bookRef] with the book's web cover, looked up first if needed (a
+  /// book imported from the device has none until then). Never waits long
+  /// enough to hold a post back.
+  Future<BookRef> _bookRefWithCover(Book book) async {
+    String? url;
+    try {
+      final covers = await _ref.read(bookCoversProvider.future);
+      url = await covers.ensure(book).timeout(const Duration(seconds: 8));
+    } catch (error) {
+      debugPrint('Posting without a cover: $error');
+    }
+    return bookRef(book, coverUrl: url ?? '');
+  }
 
   Future<void> _update(Book book, PostType type, {int progress = 0}) {
     if (book.bookKey.isEmpty) return Future.value();
     return _publish(
-      (repository, me) => repository.createPostOnce(
+      (repository, me) async => repository.createPostOnce(
         PostIds.update(me.uid, type, book.bookKey),
-        PostDraft(type: type, book: bookRef(book), progress: progress),
+        PostDraft(
+          type: type,
+          book: await _bookRefWithCover(book),
+          progress: progress,
+        ),
         me,
       ),
     );
@@ -227,11 +250,11 @@ class SocialActivity {
   Future<void> reviewSaved(Book book, int rating, String text) async {
     final sharing = _ref.read(shareActivityProvider);
     await _publish(
-      (repository, me) => repository.upsertPost(
+      (repository, me) async => repository.upsertPost(
         PostIds.review(me.uid, book.bookKey),
         PostDraft(
           type: text.trim().isEmpty ? PostType.rating : PostType.review,
-          book: bookRef(book),
+          book: await _bookRefWithCover(book),
           rating: rating,
           text: text,
         ),
@@ -258,11 +281,11 @@ class SocialActivity {
     required String chapter,
     required PostVisibility visibility,
   }) => _publish(
-    (repository, me) => repository.createPost(
+    (repository, me) async => repository.createPost(
       PostDraft(
         type: PostType.quote,
         visibility: visibility,
-        book: bookRef(book),
+        book: await _bookRefWithCover(book),
         quote: quote,
         text: note,
         chapter: chapter,

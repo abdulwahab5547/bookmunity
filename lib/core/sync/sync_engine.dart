@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 
 import '../db/app_database.dart';
+import '../covers/cover_lookup.dart';
 import '../db/file_storage.dart';
 import 'remote_store.dart';
 
@@ -306,6 +307,7 @@ class SyncEngine {
               lastOpenedAt: Value(_date(data['lastOpenedAt'])),
               genre: Value(_string(data['genre'])),
               sourceUrl: Value(_string(data['sourceUrl'])),
+              coverUrl: Value(_string(data['coverUrl'])),
               changedAt: Value(at),
               dirty: const Value(false),
             ),
@@ -338,6 +340,7 @@ class SyncEngine {
         lastOpenedAt: Value(_date(data['lastOpenedAt'])),
         addedAt: Value(_date(data['addedAt']) ?? local.addedAt),
         sourceUrl: Value(_string(data['sourceUrl']) ?? local.sourceUrl),
+        coverUrl: Value(_string(data['coverUrl']) ?? local.coverUrl),
         fileHash: Value(hash),
         deleted: const Value(false),
         changedAt: Value(at),
@@ -769,6 +772,7 @@ class SyncEngine {
       if (book.finishedAt != null) 'finishedAt': book.finishedAt,
       if (book.lastOpenedAt != null) 'lastOpenedAt': book.lastOpenedAt,
       if (book.sourceUrl != null) 'sourceUrl': _clip(book.sourceUrl!, 2000),
+      if (book.coverUrl case final url? when isWebCover(url)) 'coverUrl': url,
       if (book.fileHash != null) 'fileHash': book.fileHash,
       'deleted': book.deleted,
       'updatedAt': _time(book.changedAt),

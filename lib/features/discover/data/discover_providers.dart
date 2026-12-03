@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/covers/cover_lookup.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/import/epub_import_service.dart';
 import '../../../providers/app_providers.dart';
@@ -214,6 +215,10 @@ class DownloadsController extends StateNotifier<Map<String, DownloadState>> {
         file.bytes,
         filename: _filename(book, file.format),
         sourceUrl: file.url,
+        coverUrl: switch (book.coverUrl) {
+          final url? when isWebCover(url) => url,
+          _ => null,
+        },
         cancelToken: tokens.$2,
         onProgress: (fraction, stage) {
           if (!mounted) return;

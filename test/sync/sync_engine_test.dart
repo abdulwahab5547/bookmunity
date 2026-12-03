@@ -59,6 +59,7 @@ Future<void> seedLibrary(AppDatabase db) async {
       bookKey: const Value('dune|frank-herbert'),
       genre: const Value('Science Fiction'),
       sourceUrl: const Value('https://example.org/dune.epub'),
+      coverUrl: const Value('https://covers.openlibrary.org/b/id/1-M.jpg'),
       addedAt: DateTime(2026, 11, 1),
     ),
   );
@@ -69,6 +70,8 @@ Future<void> seedLibrary(AppDatabase db) async {
       filePath: const Value('/device/books/emma.epub'),
       fileHash: const Value('hash-emma'),
       bookKey: const Value('emma|jane-austen'),
+      // Looked up, no cover found: nothing to share.
+      coverUrl: const Value(''),
       addedAt: DateTime(2026, 11, 2),
     ),
   );
@@ -202,6 +205,7 @@ void main() {
       expect(dune.shelf, 'currentlyReading');
       expect(dune.lastCfi, 'epubcfi(/6/14!/4/2/1:0)');
       expect(dune.sourceUrl, 'https://example.org/dune.epub');
+      expect(dune.coverUrl, 'https://covers.openlibrary.org/b/id/1-M.jpg');
       // Only the file stays behind.
       expect(dune.filePath, isNull);
       expect(dune.fileHash, 'hash-dune');
@@ -209,6 +213,8 @@ void main() {
       final emma = books['emma|jane-austen']!;
       expect(emma.isFinished, isTrue);
       expect(emma.finishedAt, isNotNull);
+      // Not shared, so the new device looks it up again.
+      expect(emma.coverUrl, isNull);
 
       final highlight = (await reinstalled.db.getHighlights(dune.id)).single;
       expect(highlight.selectedText, 'Fear is the mind-killer.');

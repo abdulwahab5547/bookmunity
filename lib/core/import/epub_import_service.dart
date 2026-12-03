@@ -114,6 +114,7 @@ class EpubImportService {
     List<int> bytes, {
     String? filename,
     String? sourceUrl,
+    String? coverUrl,
     PdfConversionProgress? onProgress,
     PdfConversionCancelToken? cancelToken,
   }) async {
@@ -128,6 +129,7 @@ class EpubImportService {
         converted.epub,
         filename: _epubName(filename),
         sourceUrl: sourceUrl,
+        coverUrl: coverUrl,
       );
       return ImportResult(
         title: result.title,
@@ -166,7 +168,14 @@ class EpubImportService {
 
     final target = await _reattachTarget(existing, metadata.bookKey);
     if (target != null) {
-      return _reattach(target, destination, hash, coverPath, sourceUrl);
+      return _reattach(
+        target,
+        destination,
+        hash,
+        coverPath,
+        sourceUrl,
+        coverUrl: coverUrl,
+      );
     }
 
     final now = DateTime.now();
@@ -181,6 +190,7 @@ class EpubImportService {
         coverPath: Value(coverPath),
         genre: Value(metadata.genre),
         sourceUrl: Value(sourceUrl),
+        coverUrl: Value(coverUrl),
       ),
     );
     return ImportResult(title: metadata.title, duplicate: false, bookId: id);
@@ -248,14 +258,16 @@ class EpubImportService {
     String filePath,
     String hash,
     String? coverPath,
-    String? sourceUrl,
-  ) async {
+    String? sourceUrl, {
+    String? coverUrl,
+  }) async {
     await database.attachBookFile(
       id: target.id,
       filePath: filePath,
       fileHash: hash,
       coverPath: coverPath,
       sourceUrl: sourceUrl,
+      coverUrl: coverUrl,
     );
     return ImportResult(
       title: target.title,

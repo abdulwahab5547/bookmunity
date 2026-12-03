@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app_messenger.dart';
+import 'core/covers/book_covers.dart';
 import 'core/sync/sync_providers.dart';
 import 'firebase_options.dart';
 import 'design/brutal_theme.dart';
@@ -78,6 +79,8 @@ class BookmunityApp extends ConsumerWidget {
     // Signs the store in with the account from the start, so Plus is known
     // before the reader reaches a locked feature.
     ref.listen(plusStateProvider, (_, _) {});
+    // Finds web covers for imported books, so friends see them.
+    ref.listen(coverBackfillProvider, (_, _) {});
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Bookmunity',

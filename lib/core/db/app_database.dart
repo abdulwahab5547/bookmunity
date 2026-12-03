@@ -22,6 +22,11 @@ class Books extends Table {
   TextColumn get author => text().withDefault(const Constant('UNKNOWN'))();
   TextColumn get coverPath => text().nullable()();
 
+  /// A cover on the web (https), shown to friends in posts and shelves,
+  /// which cannot see [coverPath]. Null until looked up; empty when no
+  /// cover was found.
+  TextColumn get coverUrl => text().nullable()();
+
   /// Null when the EPUB is not on this device (restored from the cloud, or
   /// the file was removed). The row keeps its progress, highlights and notes.
   TextColumn get filePath => text().nullable()();
@@ -185,7 +190,7 @@ class AppDatabase extends _$AppDatabase {
   final bool syncEnabled;
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -207,6 +212,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         await _migrateToV6(m, from);
       }
+      if (from == 6) {
+        // Older databases get it when v6 rebuilds the books table.
+        await m.addColumn(books, books.coverUrl);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -226,6 +235,8 @@ class AppDatabase extends _$AppDatabase {
           books.stateChangedAt,
           books.dirty,
           books.deleted,
+          // Added in v7; the rebuilt table already has it.
+          books.coverUrl,
         ],
         columnTransformer: {
           // Firestore document ids cannot be empty.
@@ -309,6 +320,9 @@ class AppDatabase extends _$AppDatabase {
 
   /// Includes soft-deleted rows, so an import can revive them instead of
   /// tripping over the unique hash.
+  Future<Book?> findBookById(int id) =>
+      (select(books)..where((book) => book.id.equals(id))).getSingleOrNull();
+
   Future<Book?> findBookByHash(String hash) => (select(
     books,
   )..where((book) => book.fileHash.equals(hash))).getSingleOrNull();
@@ -345,6 +359,7 @@ class AppDatabase extends _$AppDatabase {
     required String fileHash,
     required String? coverPath,
     String? sourceUrl,
+    String? coverUrl,
   }) async {
     final current = await (select(
       books,
@@ -355,12 +370,28 @@ class AppDatabase extends _$AppDatabase {
         fileHash: Value(fileHash),
         coverPath: Value(coverPath ?? current.coverPath),
         sourceUrl: Value(current.sourceUrl ?? sourceUrl),
+        coverUrl: Value(
+          current.coverUrl?.isNotEmpty ?? false ? current.coverUrl : coverUrl,
+        ),
         deleted: const Value(false),
         dirty: const Value(true),
         changedAt: Value(_nowMs()),
       ),
     );
   }
+
+  /// Records the web cover found for a book ('' when there is none). A
+  /// found cover is a library change, so it syncs to the public shelf.
+  Future<void> setCoverUrl(int id, String url) =>
+      (update(books)..where((book) => book.id.equals(id))).write(
+        url.isEmpty
+            ? const BooksCompanion(coverUrl: Value(''))
+            : BooksCompanion(
+                coverUrl: Value(url),
+                dirty: const Value(true),
+                changedAt: Value(_nowMs()),
+              ),
+      );
 
   /// Lets another row take this row's file hash (unique per database).
   Future<void> releaseFileHash(int id) =>
@@ -385,6 +416,10 @@ class AppDatabase extends _$AppDatabase {
           bookKey: Value(bookKey),
           coverPath: Value(coverPath),
           genre: Value(genre),
+          // Another book now: look its web cover up again.
+          coverUrl: title != book.title || author != book.author
+              ? const Value(null)
+              : const Value.absent(),
           dirty: const Value(true),
           changedAt: Value(now),
           stateChangedAt: Value(now),

@@ -51,6 +51,17 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _coverUrlMeta = const VerificationMeta(
+    'coverUrl',
+  );
+  @override
+  late final GeneratedColumn<String> coverUrl = GeneratedColumn<String>(
+    'cover_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _filePathMeta = const VerificationMeta(
     'filePath',
   );
@@ -267,6 +278,7 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     title,
     author,
     coverPath,
+    coverUrl,
     filePath,
     fileHash,
     bookKey,
@@ -319,6 +331,12 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
       context.handle(
         _coverPathMeta,
         coverPath.isAcceptableOrUnknown(data['cover_path']!, _coverPathMeta),
+      );
+    }
+    if (data.containsKey('cover_url')) {
+      context.handle(
+        _coverUrlMeta,
+        coverUrl.isAcceptableOrUnknown(data['cover_url']!, _coverUrlMeta),
       );
     }
     if (data.containsKey('file_path')) {
@@ -471,6 +489,10 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         DriftSqlType.string,
         data['${effectivePrefix}cover_path'],
       ),
+      coverUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_url'],
+      ),
       filePath: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}file_path'],
@@ -558,6 +580,11 @@ class Book extends DataClass implements Insertable<Book> {
   final String author;
   final String? coverPath;
 
+  /// A cover on the web (https), shown to friends in posts and shelves,
+  /// which cannot see [coverPath]. Null until looked up; empty when no
+  /// cover was found.
+  final String? coverUrl;
+
   /// Null when the EPUB is not on this device (restored from the cloud, or
   /// the file was removed). The row keeps its progress, highlights and notes.
   final String? filePath;
@@ -594,6 +621,7 @@ class Book extends DataClass implements Insertable<Book> {
     required this.title,
     required this.author,
     this.coverPath,
+    this.coverUrl,
     this.filePath,
     this.fileHash,
     required this.bookKey,
@@ -621,6 +649,9 @@ class Book extends DataClass implements Insertable<Book> {
     map['author'] = Variable<String>(author);
     if (!nullToAbsent || coverPath != null) {
       map['cover_path'] = Variable<String>(coverPath);
+    }
+    if (!nullToAbsent || coverUrl != null) {
+      map['cover_url'] = Variable<String>(coverUrl);
     }
     if (!nullToAbsent || filePath != null) {
       map['file_path'] = Variable<String>(filePath);
@@ -669,6 +700,9 @@ class Book extends DataClass implements Insertable<Book> {
       coverPath: coverPath == null && nullToAbsent
           ? const Value.absent()
           : Value(coverPath),
+      coverUrl: coverUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverUrl),
       filePath: filePath == null && nullToAbsent
           ? const Value.absent()
           : Value(filePath),
@@ -718,6 +752,7 @@ class Book extends DataClass implements Insertable<Book> {
       title: serializer.fromJson<String>(json['title']),
       author: serializer.fromJson<String>(json['author']),
       coverPath: serializer.fromJson<String?>(json['coverPath']),
+      coverUrl: serializer.fromJson<String?>(json['coverUrl']),
       filePath: serializer.fromJson<String?>(json['filePath']),
       fileHash: serializer.fromJson<String?>(json['fileHash']),
       bookKey: serializer.fromJson<String>(json['bookKey']),
@@ -746,6 +781,7 @@ class Book extends DataClass implements Insertable<Book> {
       'title': serializer.toJson<String>(title),
       'author': serializer.toJson<String>(author),
       'coverPath': serializer.toJson<String?>(coverPath),
+      'coverUrl': serializer.toJson<String?>(coverUrl),
       'filePath': serializer.toJson<String?>(filePath),
       'fileHash': serializer.toJson<String?>(fileHash),
       'bookKey': serializer.toJson<String>(bookKey),
@@ -772,6 +808,7 @@ class Book extends DataClass implements Insertable<Book> {
     String? title,
     String? author,
     Value<String?> coverPath = const Value.absent(),
+    Value<String?> coverUrl = const Value.absent(),
     Value<String?> filePath = const Value.absent(),
     Value<String?> fileHash = const Value.absent(),
     String? bookKey,
@@ -795,6 +832,7 @@ class Book extends DataClass implements Insertable<Book> {
     title: title ?? this.title,
     author: author ?? this.author,
     coverPath: coverPath.present ? coverPath.value : this.coverPath,
+    coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
     filePath: filePath.present ? filePath.value : this.filePath,
     fileHash: fileHash.present ? fileHash.value : this.fileHash,
     bookKey: bookKey ?? this.bookKey,
@@ -824,6 +862,7 @@ class Book extends DataClass implements Insertable<Book> {
       title: data.title.present ? data.title.value : this.title,
       author: data.author.present ? data.author.value : this.author,
       coverPath: data.coverPath.present ? data.coverPath.value : this.coverPath,
+      coverUrl: data.coverUrl.present ? data.coverUrl.value : this.coverUrl,
       filePath: data.filePath.present ? data.filePath.value : this.filePath,
       fileHash: data.fileHash.present ? data.fileHash.value : this.fileHash,
       bookKey: data.bookKey.present ? data.bookKey.value : this.bookKey,
@@ -866,6 +905,7 @@ class Book extends DataClass implements Insertable<Book> {
           ..write('title: $title, ')
           ..write('author: $author, ')
           ..write('coverPath: $coverPath, ')
+          ..write('coverUrl: $coverUrl, ')
           ..write('filePath: $filePath, ')
           ..write('fileHash: $fileHash, ')
           ..write('bookKey: $bookKey, ')
@@ -894,6 +934,7 @@ class Book extends DataClass implements Insertable<Book> {
     title,
     author,
     coverPath,
+    coverUrl,
     filePath,
     fileHash,
     bookKey,
@@ -921,6 +962,7 @@ class Book extends DataClass implements Insertable<Book> {
           other.title == this.title &&
           other.author == this.author &&
           other.coverPath == this.coverPath &&
+          other.coverUrl == this.coverUrl &&
           other.filePath == this.filePath &&
           other.fileHash == this.fileHash &&
           other.bookKey == this.bookKey &&
@@ -946,6 +988,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
   final Value<String> title;
   final Value<String> author;
   final Value<String?> coverPath;
+  final Value<String?> coverUrl;
   final Value<String?> filePath;
   final Value<String?> fileHash;
   final Value<String> bookKey;
@@ -969,6 +1012,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.title = const Value.absent(),
     this.author = const Value.absent(),
     this.coverPath = const Value.absent(),
+    this.coverUrl = const Value.absent(),
     this.filePath = const Value.absent(),
     this.fileHash = const Value.absent(),
     this.bookKey = const Value.absent(),
@@ -993,6 +1037,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     required String title,
     this.author = const Value.absent(),
     this.coverPath = const Value.absent(),
+    this.coverUrl = const Value.absent(),
     this.filePath = const Value.absent(),
     this.fileHash = const Value.absent(),
     this.bookKey = const Value.absent(),
@@ -1018,6 +1063,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Expression<String>? title,
     Expression<String>? author,
     Expression<String>? coverPath,
+    Expression<String>? coverUrl,
     Expression<String>? filePath,
     Expression<String>? fileHash,
     Expression<String>? bookKey,
@@ -1042,6 +1088,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
       if (title != null) 'title': title,
       if (author != null) 'author': author,
       if (coverPath != null) 'cover_path': coverPath,
+      if (coverUrl != null) 'cover_url': coverUrl,
       if (filePath != null) 'file_path': filePath,
       if (fileHash != null) 'file_hash': fileHash,
       if (bookKey != null) 'book_key': bookKey,
@@ -1068,6 +1115,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Value<String>? title,
     Value<String>? author,
     Value<String?>? coverPath,
+    Value<String?>? coverUrl,
     Value<String?>? filePath,
     Value<String?>? fileHash,
     Value<String>? bookKey,
@@ -1092,6 +1140,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
       title: title ?? this.title,
       author: author ?? this.author,
       coverPath: coverPath ?? this.coverPath,
+      coverUrl: coverUrl ?? this.coverUrl,
       filePath: filePath ?? this.filePath,
       fileHash: fileHash ?? this.fileHash,
       bookKey: bookKey ?? this.bookKey,
@@ -1127,6 +1176,9 @@ class BooksCompanion extends UpdateCompanion<Book> {
     }
     if (coverPath.present) {
       map['cover_path'] = Variable<String>(coverPath.value);
+    }
+    if (coverUrl.present) {
+      map['cover_url'] = Variable<String>(coverUrl.value);
     }
     if (filePath.present) {
       map['file_path'] = Variable<String>(filePath.value);
@@ -1192,6 +1244,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
           ..write('title: $title, ')
           ..write('author: $author, ')
           ..write('coverPath: $coverPath, ')
+          ..write('coverUrl: $coverUrl, ')
           ..write('filePath: $filePath, ')
           ..write('fileHash: $fileHash, ')
           ..write('bookKey: $bookKey, ')
@@ -4272,6 +4325,7 @@ typedef $$BooksTableCreateCompanionBuilder =
       required String title,
       Value<String> author,
       Value<String?> coverPath,
+      Value<String?> coverUrl,
       Value<String?> filePath,
       Value<String?> fileHash,
       Value<String> bookKey,
@@ -4297,6 +4351,7 @@ typedef $$BooksTableUpdateCompanionBuilder =
       Value<String> title,
       Value<String> author,
       Value<String?> coverPath,
+      Value<String?> coverUrl,
       Value<String?> filePath,
       Value<String?> fileHash,
       Value<String> bookKey,
@@ -4383,6 +4438,11 @@ class $$BooksTableFilterComposer extends Composer<_$AppDatabase, $BooksTable> {
 
   ColumnFilters<String> get coverPath => $composableBuilder(
     column: $table.coverPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get coverUrl => $composableBuilder(
+    column: $table.coverUrl,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4556,6 +4616,11 @@ class $$BooksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get coverUrl => $composableBuilder(
+    column: $table.coverUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get filePath => $composableBuilder(
     column: $table.filePath,
     builder: (column) => ColumnOrderings(column),
@@ -4667,6 +4732,9 @@ class $$BooksTableAnnotationComposer
 
   GeneratedColumn<String> get coverPath =>
       $composableBuilder(column: $table.coverPath, builder: (column) => column);
+
+  GeneratedColumn<String> get coverUrl =>
+      $composableBuilder(column: $table.coverUrl, builder: (column) => column);
 
   GeneratedColumn<String> get filePath =>
       $composableBuilder(column: $table.filePath, builder: (column) => column);
@@ -4819,6 +4887,7 @@ class $$BooksTableTableManager
                 Value<String> title = const Value.absent(),
                 Value<String> author = const Value.absent(),
                 Value<String?> coverPath = const Value.absent(),
+                Value<String?> coverUrl = const Value.absent(),
                 Value<String?> filePath = const Value.absent(),
                 Value<String?> fileHash = const Value.absent(),
                 Value<String> bookKey = const Value.absent(),
@@ -4842,6 +4911,7 @@ class $$BooksTableTableManager
                 title: title,
                 author: author,
                 coverPath: coverPath,
+                coverUrl: coverUrl,
                 filePath: filePath,
                 fileHash: fileHash,
                 bookKey: bookKey,
@@ -4867,6 +4937,7 @@ class $$BooksTableTableManager
                 required String title,
                 Value<String> author = const Value.absent(),
                 Value<String?> coverPath = const Value.absent(),
+                Value<String?> coverUrl = const Value.absent(),
                 Value<String?> filePath = const Value.absent(),
                 Value<String?> fileHash = const Value.absent(),
                 Value<String> bookKey = const Value.absent(),
@@ -4890,6 +4961,7 @@ class $$BooksTableTableManager
                 title: title,
                 author: author,
                 coverPath: coverPath,
+                coverUrl: coverUrl,
                 filePath: filePath,
                 fileHash: fileHash,
                 bookKey: bookKey,
