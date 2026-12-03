@@ -14,7 +14,8 @@ class PdfTextLine {
     required this.right,
     required this.bottom,
     required this.size,
-  });
+    double? baseline,
+  }) : baseline = baseline ?? bottom;
 
   final String text;
   final double left;
@@ -22,19 +23,25 @@ class PdfTextLine {
   final double right;
   final double bottom;
 
+  /// Where the letters sit: [bottom] without descenders (g, p, y) and
+  /// commas. Line spacing is measured between baselines, because bottoms
+  /// move with the letters a line happens to contain.
+  final double baseline;
+
   /// Approximate font size in points.
   final double size;
 
   double get width => right - left;
   double get height => top - bottom;
 
-  PdfTextLine copyWith({String? text}) => PdfTextLine(
+  PdfTextLine copyWith({String? text, double? left}) => PdfTextLine(
     text: text ?? this.text,
-    left: left,
+    left: left ?? this.left,
     top: top,
     right: right,
     bottom: bottom,
     size: size,
+    baseline: baseline,
   );
 
   @override

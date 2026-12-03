@@ -37,6 +37,12 @@ class PdfLineBuilder {
   }
 
   /// Splits raw text into line segments.
+  ///
+  /// A new segment starts at a line break, a wide gap (a column gutter), a
+  /// jump back to the left, or a change of baseline. Only letters and
+  /// digits set the baseline: quotes, apostrophes, commas and dashes sit
+  /// high or low in their line, so they only need to overlap it. Small
+  /// raised digits are footnote references and become superscripts.
   List<PdfTextLine> segment(PdfRawPageText raw) {
     final text = raw.text;
     final rects = raw.rects;
@@ -49,8 +55,16 @@ class PdfLineBuilder {
     var top = double.negativeInfinity;
     var bottom = double.infinity;
     double? lastRight;
+    double? lastTop;
     double? lastBottom;
-    double lastHeight = 0;
+    var lastHeight = 0.0;
+    // Baseline (lowest bottom of full-size letters without descenders) and
+    // letter height of the current segment.
+    double? base;
+    var letterHeight = 0.0;
+    // PDFium reported a line break; it holds only if the next glyph is not
+    // on the same line, just to the right.
+    var pendingBreak = false;
 
     void flush() {
       final value = _cleanText(buffer.toString());
@@ -63,6 +77,7 @@ class PdfLineBuilder {
             right: right,
             bottom: bottom,
             size: estimateSize(glyphs, heights),
+            baseline: base,
           ),
         );
       }
@@ -74,14 +89,21 @@ class PdfLineBuilder {
       top = double.negativeInfinity;
       bottom = double.infinity;
       lastRight = null;
+      lastTop = null;
       lastBottom = null;
       lastHeight = 0;
+      base = null;
+      letterHeight = 0;
     }
 
     for (var i = 0; i < text.length; i++) {
       final char = text[i];
       if (char == '\n' || char == '\r') {
-        flush();
+        if (lastRight == null) {
+          flush();
+        } else {
+          pendingBreak = true;
+        }
         continue;
       }
       final index = i * 4;
@@ -95,33 +117,158 @@ class PdfLineBuilder {
       final b = rects[index + 3];
       final h = t - b;
       final visible = r > l && h > 0 && char.trim().isNotEmpty;
+      if (!visible && pendingBreak) continue;
+      var written = char;
       if (visible) {
+        final letter = _letterOrDigit.hasMatch(char);
         final previousRight = lastRight;
-        final previousBottom = lastBottom;
-        if (previousRight != null && previousBottom != null) {
-          final scale = math.max(lastHeight, h);
+        if (previousRight != null) {
+          final scale = letterHeight > 0
+              ? math.max(letterHeight, letter ? h : 0.0)
+              : math.max(lastHeight, h);
           final gap = l - previousRight;
           final jumpedBack = l < previousRight - scale * 4;
-          final newBaseline = (b - previousBottom).abs() > scale * 0.9;
-          if (gap > scale * 2.2 || jumpedBack || newBaseline) {
-            flush();
+          bool newBaseline;
+          final lineBase = base;
+          if (letter && !_descender.hasMatch(char) && lineBase != null) {
+            newBaseline = (b - lineBase).abs() > scale * 0.9;
+          } else {
+            // Punctuation, descenders, or no letter yet: the glyph must
+            // overlap the segment's height (with some slack).
+            final slack = scale * 0.5;
+            final bandTop = lineBase != null
+                ? lineBase + letterHeight
+                : lastTop!;
+            final bandBottom = lineBase ?? lastBottom!;
+            newBaseline = b > bandTop + slack || t < bandBottom - slack;
           }
+          final sameLine = !(gap > scale * 2.2 || jumpedBack || newBaseline);
+          // After a break PDFium reported, a letter of a very different
+          // size is other text: a drop cap and the line beside it.
+          final resized =
+              pendingBreak &&
+              letter &&
+              letterHeight > 0 &&
+              (h < letterHeight * 0.45 || h > letterHeight * 2.2);
+          if (!sameLine || resized || (pendingBreak && gap < -scale * 0.2)) {
+            flush();
+          } else if (pendingBreak &&
+              gap > scale * 0.15 &&
+              !_digit.hasMatch(char) &&
+              !buffer.toString().endsWith(' ')) {
+            buffer.write(' ');
+          }
+        }
+        pendingBreak = false;
+        final lineBase = base;
+        final superscript =
+            _digit.hasMatch(char) &&
+            lineBase != null &&
+            letterHeight > 0 &&
+            h < letterHeight * 0.8 &&
+            b > lineBase + letterHeight * 0.25;
+        if (superscript) {
+          written = _superscripts[char]!;
+        } else {
+          if (letter && h > letterHeight) letterHeight = h;
+          if (letter &&
+              !_descender.hasMatch(char) &&
+              h >= letterHeight * 0.75 &&
+              (lineBase == null || b < lineBase)) {
+            base = b;
+          }
+          heights.add(h);
+          glyphs.add(char);
         }
         left = math.min(left, l);
         right = math.max(right, r);
         top = math.max(top, t);
         bottom = math.min(bottom, b);
-        heights.add(h);
-        glyphs.add(char);
         lastRight = r;
+        lastTop = t;
         lastBottom = b;
         lastHeight = h;
       }
-      buffer.write(char);
+      buffer.write(written);
     }
     flush();
-    return lines;
+    return mergeDropCaps(lines);
   }
+
+  /// Joins a drop cap (one big initial set beside the first lines of a
+  /// paragraph) to the line it starts. The join is marked with
+  /// [dropCapJoin]; the text analyzer decides whether it is part of the
+  /// word ("I" + "t is") or a word of its own ("A" + "long time").
+  static List<PdfTextLine> mergeDropCaps(List<PdfTextLine> lines) {
+    if (lines.length < 2) return lines;
+    final sizes = [for (final line in lines) line.size]..sort();
+    final typical = sizes[sizes.length ~/ 2];
+    final result = [...lines];
+    for (final cap in lines) {
+      final text = cap.text.trim();
+      if (!_dropCap.hasMatch(text) || cap.size < typical * 1.8) continue;
+      PdfTextLine? first;
+      for (final line in result) {
+        if (identical(line, cap)) continue;
+        final besideIt =
+            line.left >= cap.right - cap.size * 0.1 &&
+            line.left <= cap.right + cap.size * 0.8;
+        final nearTop =
+            line.top <= cap.top + cap.size * 0.3 && line.top >= cap.bottom;
+        if (besideIt && nearTop && (first == null || line.top > first.top)) {
+          first = line;
+        }
+      }
+      if (first == null) continue;
+      final index = result.indexOf(first);
+      result[index] = PdfTextLine(
+        text: '$text$dropCapJoin${first.text}',
+        left: cap.left,
+        top: first.top,
+        right: first.right,
+        bottom: first.bottom,
+        size: first.size,
+        baseline: first.baseline,
+      );
+      // The other lines beside the cap are not indented: they start where
+      // the cap does, like the rest of the paragraph.
+      for (var i = 0; i < result.length; i++) {
+        final line = result[i];
+        if (i == index || identical(line, cap)) continue;
+        final besideIt =
+            line.left >= cap.right - cap.size * 0.1 &&
+            line.left <= cap.right + cap.size * 0.8 &&
+            line.top < first.top &&
+            line.top > cap.bottom;
+        if (besideIt) result[i] = line.copyWith(left: cap.left);
+      }
+      result.remove(cap);
+    }
+    return result;
+  }
+
+  /// Marks where a drop cap was joined to its line (see [mergeDropCaps]).
+  static const dropCapJoin = '\u2063';
+
+  // One or two capitals, possibly after an opening quote.
+  static final _dropCap = RegExp('^[“"‘\']?\\p{Lu}{1,2}\$', unicode: true);
+
+  static final _letterOrDigit = RegExp(r'[\p{L}\p{N}]', unicode: true);
+  static final _digit = RegExp(r'[0-9]');
+  // Letters whose box reaches below the baseline.
+  static final _descender = RegExp(r'[gjpqyQ,;]');
+  static const _superscripts = {
+    '0': '⁰',
+    '1': '¹',
+    '2': '²',
+    '3': '³',
+    '4': '⁴',
+    '5': '⁵',
+    '6': '⁶',
+    '7': '⁷',
+    '8': '⁸',
+    '9': '⁹',
+  };
 
   /// Font size estimated from glyph heights: capitals, digits and ascenders
   /// are about 0.7 em tall, x-height letters about 0.5 em.
@@ -151,22 +298,46 @@ class PdfLineBuilder {
   String _cleanText(String value) {
     var result = value;
     _ligatures.forEach((from, to) => result = result.replaceAll(from, to));
+    // PDFium reports any hyphen at a line break as U+0002 (and joins the
+    // next line on); keep it as a hyphen. A soft hyphen (U+00AD) only marks
+    // a hyphenation point, so it is kept as [softHyphen] for the analyzer.
+    result = result.replaceAll(RegExp('\u0002\\s*\$'), '-');
+    final soft = RegExp('\u00AD\\s*\$').hasMatch(result);
     result = result
-        // PDFium reports a soft hyphen at a line break as U+0002.
-        .replaceAll(RegExp('[\u0002­]\$'), '-')
-        .replaceAll(RegExp('[\u0000-\u0008\u000B\u000C\u000E-\u001F­�￾]'), '')
+        .replaceAll(
+          RegExp('[\u0000-\u0008\u000B\u000C\u000E-\u001F\u00AD\uFFFD\uFFFE]'),
+          '',
+        )
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
-    return result;
+    return soft && result.isNotEmpty ? '$result$softHyphen' : result;
   }
+
+  /// Ends a line whose last word was split at a soft hyphen.
+  static const softHyphen = '\u00AD';
 
   /// Re-orders lines column by column when the page has two columns.
   /// Lines that span the gutter (titles, full-width headings) stay where
-  /// they are and separate column blocks above and below them.
+  /// they are and separate column blocks above and below them. So does a
+  /// heading that fits in one column but has nothing beside it in the
+  /// other ("Chapter II" set across the page, but short).
   List<PdfTextLine> orderColumns(List<PdfTextLine> lines, double pageWidth) {
     final gutter = findGutter(lines, pageWidth);
     if (gutter == null) return lines;
     final sorted = [...lines]..sort((a, b) => b.top.compareTo(a.top));
+    final sizes = [for (final line in lines) line.size]..sort();
+    final typical = sizes[sizes.length ~/ 2];
+    bool alone(PdfTextLine line) {
+      final leftSide = line.right <= gutter;
+      final margin = line.size * 0.5;
+      return !lines.any(
+        (other) =>
+            (leftSide ? other.left >= gutter : other.right <= gutter) &&
+            other.top > line.bottom - margin &&
+            other.bottom < line.top + margin,
+      );
+    }
+
     final result = <PdfTextLine>[];
     final leftColumn = <PdfTextLine>[];
     final rightColumn = <PdfTextLine>[];
@@ -179,9 +350,10 @@ class PdfLineBuilder {
     }
 
     for (final line in sorted) {
-      if (line.right <= gutter) {
+      final heading = line.size >= typical * 1.15 && alone(line);
+      if (line.right <= gutter && !heading) {
         leftColumn.add(line);
-      } else if (line.left >= gutter) {
+      } else if (line.left >= gutter && !heading) {
         rightColumn.add(line);
       } else {
         flushColumns();

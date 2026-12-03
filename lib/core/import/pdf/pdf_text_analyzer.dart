@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'book_content.dart';
 import 'pdf_layout.dart';
+import 'pdf_line_builder.dart';
 
 /// Rebuilds reflowable text from positioned PDF lines: drops running
 /// headers, footers and page numbers, finds headings and chapters, and joins
@@ -42,7 +43,11 @@ class PdfTextAnalyzer {
     List<PdfOutlineEntry> outline = const [],
   }) {
     final body = bodySize(pages);
-    final cleaned = removePageFurniture(pages, bodySize: body);
+    final vocabulary = PdfVocabulary.of(pages);
+    final cleaned = resolveDropCaps(
+      removePageFurniture(pages, bodySize: body),
+      vocabulary,
+    );
     final lines = _annotate(cleaned, body, outline);
     final leading = _leading(lines, body);
     final imagePages = [
@@ -56,8 +61,51 @@ class PdfTextAnalyzer {
       leading: leading,
       outline: outline,
       imagePages: imagePages.toSet(),
+      vocabulary: vocabulary,
     );
     return BookAnalysis(chapters: chapters, bodySize: body);
+  }
+
+  /// Finishes the drop caps joined by [PdfLineBuilder.mergeDropCaps]: the
+  /// initial is part of the first word ("I" + "t is" → "It is") unless it is
+  /// a word of its own ("A" + "long time" → "A long time").
+  List<PdfPageLayout> resolveDropCaps(
+    List<PdfPageLayout> pages,
+    PdfVocabulary vocabulary,
+  ) {
+    const join = PdfLineBuilder.dropCapJoin;
+    PdfTextLine resolve(PdfTextLine line) {
+      final at = line.text.indexOf(join);
+      if (at < 0) return line;
+      final cap = line.text.substring(0, at);
+      final rest = line.text.substring(at + join.length);
+      final firstWord = RegExp(r'^\p{L}*', unicode: true).firstMatch(rest)![0]!;
+      final letter = cap.replaceAll(RegExp(r'[^\p{L}]', unicode: true), '');
+      final standsAlone =
+          firstWord.isNotEmpty &&
+          RegExp(r'^[AIO]$').hasMatch(letter) &&
+          !vocabulary.knows('$letter$firstWord') &&
+          vocabulary.knows(firstWord);
+      return PdfTextLine(
+        text: standsAlone ? '$cap $rest' : '$cap$rest',
+        left: line.left,
+        top: line.top,
+        right: line.right,
+        bottom: line.bottom,
+        size: line.size,
+        baseline: line.baseline,
+      );
+    }
+
+    return [
+      for (final page in pages)
+        PdfPageLayout(
+          pageNumber: page.pageNumber,
+          width: page.width,
+          height: page.height,
+          lines: [for (final line in page.lines) resolve(line)],
+        ),
+    ];
   }
 
   // ---------------------------------------------------------------------------
@@ -251,12 +299,32 @@ class PdfTextAnalyzer {
       final current = lines[i];
       if (previous.page != current.page) continue;
       if (previous.isHeading || current.isHeading) continue;
-      final gap = previous.line.bottom - current.line.bottom;
+      final gap = previous.line.baseline - current.line.baseline;
       if (gap > 0 && gap < body * 3) gaps.add(gap);
     }
     if (gaps.isEmpty) return body * 1.3;
     gaps.sort();
     return gaps[gaps.length ~/ 2];
+  }
+
+  /// Whether paragraphs are told apart by space between them rather than
+  /// (or as well as) by an indent: then a gap is the reliable sign, and a
+  /// short line ending a sentence is not, because ragged-right text is full
+  /// of them.
+  bool _spacedParagraphs(List<_Line> lines, double leading) {
+    var steps = 0;
+    var wide = 0;
+    for (var i = 1; i < lines.length; i++) {
+      final previous = lines[i - 1];
+      final current = lines[i];
+      if (previous.page != current.page) continue;
+      if (previous.isHeading || current.isHeading) continue;
+      final gap = previous.line.baseline - current.line.baseline;
+      if (gap <= 0 || gap > leading * 3) continue;
+      steps++;
+      if (gap > leading * 1.3) wide++;
+    }
+    return wide >= 3 && wide >= steps * 0.05;
   }
 
   // ---------------------------------------------------------------------------
@@ -269,7 +337,9 @@ class PdfTextAnalyzer {
     required double leading,
     required List<PdfOutlineEntry> outline,
     required Set<int> imagePages,
+    required PdfVocabulary vocabulary,
   }) {
+    final spaced = _spacedParagraphs(lines, leading);
     final headings = _mergeHeadings(lines);
     final levels = _headingLevels(headings, body);
     final split = _splitRule(headings, levels, outline);
@@ -295,7 +365,7 @@ class PdfTextAnalyzer {
     var title = '';
     var blocks = <BookBlock>[];
     var anyHeadingSplit = false;
-    final paragraph = _ParagraphBuilder();
+    final paragraph = _ParagraphBuilder(vocabulary);
     final heldImages = <int>[];
     _Line? previous;
 
@@ -361,7 +431,13 @@ class PdfTextAnalyzer {
       }
       final line = item.first;
       if (previous != null &&
-          !_continuesParagraph(previous!, line, body: body, leading: leading)) {
+          !_continuesParagraph(
+            previous!,
+            line,
+            body: body,
+            leading: leading,
+            spaced: spaced,
+          )) {
         flushParagraph();
       }
       paragraph.add(line);
@@ -476,6 +552,7 @@ class PdfTextAnalyzer {
     _Line current, {
     required double body,
     required double leading,
+    required bool spaced,
   }) {
     final p = previous.line;
     final c = current.line;
@@ -484,21 +561,26 @@ class PdfTextAnalyzer {
     final currentIndent = c.left - current.colLeft;
     final previousShort = p.right < previous.colRight - size * 2.5;
     final endsSentence = _terminal.hasMatch(p.text);
-    if (previousShort && endsSentence) return false;
+    final sameFlow =
+        previous.page == current.page &&
+        c.top < p.top &&
+        _overlapsHorizontally(p, c);
+    if (previousShort && endsSentence && !(spaced && sameFlow)) return false;
     // A word split by a hyphen, or a sentence running on in lower case,
     // never starts a new paragraph, whatever the spacing (OCR line boxes
     // are irregular).
     if (!endsSentence && _lowerStart.hasMatch(c.text)) return true;
 
-    final sameFlow =
-        previous.page == current.page &&
-        c.top < p.top &&
-        _overlapsHorizontally(p, c);
     if (sameFlow) {
-      final gap = p.bottom - c.bottom;
-      if (gap > leading * 1.45) return false;
-      if (currentIndent > size * 0.7 && previousIndent < size * 0.5) {
-        return false;
+      final gap = p.baseline - c.baseline;
+      if (gap > leading * 1.3) return false;
+      if (currentIndent > size * 0.7) {
+        if (previousIndent < size * 0.5) return false;
+        // Two indented lines in a row: the first was a paragraph of one
+        // line if it ended a sentence short of the right edge.
+        if (endsSentence && p.right < previous.colRight - size * 0.3) {
+          return false;
+        }
       }
       // A short line without closing punctuation followed by a flush line
       // is verse or a list: it stays in the paragraph, and the paragraph
@@ -634,6 +716,9 @@ class _SplitRule {
 
 /// Collects lines of one paragraph and joins them.
 class _ParagraphBuilder {
+  _ParagraphBuilder(this.vocabulary);
+
+  final PdfVocabulary vocabulary;
   final _lines = <_Line>[];
 
   bool get isEmpty => _lines.isEmpty;
@@ -644,7 +729,7 @@ class _ParagraphBuilder {
     if (_lines.isEmpty) return null;
     final texts = [for (final line in _lines) line.line.text.trim()];
     final verse = _isVerse();
-    final text = joinLines(texts);
+    final text = joinLines(texts, vocabulary: vocabulary);
     _lines.clear();
     if (text.isEmpty) return null;
     // A stray page number or OCR speck rather than text.
@@ -665,11 +750,15 @@ class _ParagraphBuilder {
     return short >= (_lines.length - 1) * 0.75;
   }
 
-  static final _hyphenEnd = RegExp(r'\p{L}[-‐]$', unicode: true);
-  static final _lowerStart = RegExp(r'^\p{Ll}', unicode: true);
-
-  /// Joins wrapped lines, removing hyphens added at line breaks.
-  static String joinLines(List<String> lines) {
+  /// Joins wrapped lines. A hyphen at a line break is removed when it only
+  /// split a word ("north-" + "ward"), and kept in compound words
+  /// ("grown-" + "up", "three-and-" + "twenty", "Anglo-" + "Saxon"),
+  /// judged by how the book spells the word elsewhere ([vocabulary]).
+  /// A dash at a line break joins without a space.
+  static String joinLines(
+    List<String> lines, {
+    PdfVocabulary vocabulary = PdfVocabulary.empty,
+  }) {
     final buffer = StringBuffer();
     for (final raw in lines) {
       final line = raw.trim();
@@ -679,16 +768,26 @@ class _ParagraphBuilder {
         continue;
       }
       final current = buffer.toString();
-      if (_hyphenEnd.hasMatch(current)) {
-        if (_lowerStart.hasMatch(line)) {
-          buffer
-            ..clear()
-            ..write(current.substring(0, current.length - 1))
-            ..write(line);
-        } else {
-          buffer.write(line);
-        }
-      } else if (current.endsWith('—') || current.endsWith('/')) {
+      final hyphenAt = _dashEnd.hasMatch(current)
+          ? null
+          : _lineEndHyphen.firstMatch(current);
+      if (hyphenAt != null) {
+        final left = hyphenAt[1]!;
+        final right = _leadingWord.firstMatch(line)?[0] ?? '';
+        final keep = vocabulary.keepsHyphen(
+          left,
+          right,
+          soft: hyphenAt[2] == '\u00AD',
+        );
+        buffer
+          ..clear()
+          ..write(current.substring(0, current.length - 1))
+          ..write(keep ? '-' : '')
+          ..write(line);
+      } else if (_dashEnd.hasMatch(current) ||
+          current.endsWith('/') ||
+          // A dash broken across lines: "design,-" + "-to".
+          (current.endsWith('-') && line.startsWith('-'))) {
         buffer.write(line);
       } else {
         buffer
@@ -696,9 +795,121 @@ class _ParagraphBuilder {
           ..write(line);
       }
     }
-    return buffer.toString();
+    return buffer.toString().replaceAll('‐', '-').replaceAll('\u00AD', '');
   }
+
+  /// The word before a hyphen that ends the line, and the hyphen (`-`,
+  /// U+2010 or a soft hyphen).
+  static final _lineEndHyphen = RegExp(
+    r'([\p{L}][\p{L}\-‐]*)([-‐\u00AD])$',
+    unicode: true,
+  );
+  static final _leadingWord = RegExp(r'^\p{L}+', unicode: true);
+
+  // A dash at the end of a line, right after a word: "girls--", "wait—".
+  static final _dashEnd = RegExp(r'(—|–|--)$');
+}
+
+/// The words a book uses, to tell how it spells words that a line break
+/// split: "grown-up" or "grownup", "northward" or "north-ward".
+class PdfVocabulary {
+  const PdfVocabulary(this._words);
+
+  static const empty = PdfVocabulary(<String>{});
+
+  final Set<String> _words;
+
+  /// Every whole word on the pages (a word cut by a hyphen at the end of a
+  /// line is not whole), lower case: hyphenated compounds as written and
+  /// each of their parts.
+  factory PdfVocabulary.of(List<PdfPageLayout> pages) {
+    final words = <String>{};
+    void add(String token) {
+      final word = token
+          .replaceAll('‐', '-')
+          .replaceAll(RegExp(r'^[^\p{L}]+|[^\p{L}]+$', unicode: true), '')
+          .toLowerCase();
+      if (word.isEmpty) return;
+      words.add(word);
+      if (word.contains(_dash)) {
+        for (final part in word.split(_dash)) {
+          if (part.isNotEmpty) words.add(part);
+        }
+      }
+    }
+
+    for (final page in pages) {
+      for (final line in page.lines) {
+        final tokens = line.text.split(RegExp(r'\s+'));
+        for (var i = 0; i < tokens.length; i++) {
+          final cut =
+              i == tokens.length - 1 &&
+              RegExp(r'[-‐\u00AD]$').hasMatch(tokens[i]);
+          if (!cut) add(tokens[i]);
+        }
+      }
+    }
+    return PdfVocabulary(words);
+  }
+
+  static final _dash = RegExp(r'[-‐—–]+');
+
+  bool knows(String word) => _words.contains(word.toLowerCase());
+
+  /// Whether a hyphen at a line break between [left] (with no hyphen at its
+  /// end) and [right] belongs to the word. [soft] is true for a soft
+  /// hyphen, which only marks where a word may break.
+  bool keepsHyphen(String left, String right, {required bool soft}) {
+    if (right.isEmpty) return true;
+    // "Anglo-" + "Saxon": a capital after the break.
+    if (!RegExp(r'^\p{Ll}', unicode: true).hasMatch(right)) return true;
+    final stem = left.replaceAll('‐', '-');
+    // How the book writes the word elsewhere decides.
+    if (knows('$stem-$right') && !knows('$stem$right')) return true;
+    if (knows('$stem$right')) return false;
+    // The last part of a compound: "what--some" + "thing" is "something",
+    // "three-and" + "twenty" is not a word.
+    final parts = stem.split(_dash);
+    final last = parts.last;
+    if (knows('$last$right')) return false;
+    if (soft) return false;
+    if (parts.length > 1) return last.isNotEmpty && knows(last);
+    final first = stem.toLowerCase();
+    final second = right.toLowerCase();
+    if (second == 'up') return true;
+    return _compoundPrefixes.contains(first) &&
+        second.length >= 4 &&
+        !_suffixes.any(second.startsWith);
+  }
+
+  // Words that start hyphenated compounds rather than being cut from one:
+  // "self-command", "ill-treatment", "well-known", "good-humoured".
+  static const _compoundPrefixes = {'self', 'ill', 'well', 'half', 'good'};
+  static const _suffixes = [
+    'ness',
+    'ly',
+    'ment',
+    'ing',
+    'ed',
+    'er',
+    'est',
+    'ful',
+    'less',
+    'ship',
+    'hood',
+    'tion',
+    'sion',
+    'able',
+    'ible',
+    'ity',
+    'ous',
+    'ive',
+    'ish',
+  ];
 }
 
 /// Exposed for tests.
-String joinPdfLines(List<String> lines) => _ParagraphBuilder.joinLines(lines);
+String joinPdfLines(
+  List<String> lines, {
+  PdfVocabulary vocabulary = PdfVocabulary.empty,
+}) => _ParagraphBuilder.joinLines(lines, vocabulary: vocabulary);

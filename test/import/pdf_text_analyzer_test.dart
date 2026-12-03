@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:bookmunity/core/import/pdf/book_content.dart';
 import 'package:bookmunity/core/import/pdf/pdf_layout.dart';
+import 'package:bookmunity/core/import/pdf/pdf_line_builder.dart';
 import 'package:bookmunity/core/import/pdf/pdf_text_analyzer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,6 +37,28 @@ class _PageBuilder {
       lines.add(_line(text[i], left, y, size: 11, right: right));
       y -= 15;
     }
+  }
+
+  /// One body line placed by hand. [descends] lowers its bottom as g, p
+  /// and y do, without moving its baseline.
+  void line(
+    String text, {
+    double left = 60,
+    double right = 535,
+    double descends = 0,
+  }) {
+    lines.add(
+      PdfTextLine(
+        text: text,
+        left: left,
+        top: y,
+        right: right,
+        bottom: y - 11 - descends,
+        size: 11,
+        baseline: y - 11,
+      ),
+    );
+    y -= 15;
   }
 
   PdfPageLayout build() => PdfPageLayout(
@@ -122,6 +145,52 @@ void main() {
     test('joins plain lines with one space and keeps dashes tight', () {
       expect(joinPdfLines(['one  ', ' two']), 'one two');
       expect(joinPdfLines(['wait—', 'then']), 'wait—then');
+      expect(joinPdfLines(['so--', 'then']), 'so--then');
+    });
+
+    test('joins words broken with U+2010 or a soft hyphen', () {
+      // Chrome writes every line-break hyphen as U+2010.
+      expect(joinPdfLines(['north\u2010', 'ward']), 'northward');
+      expect(joinPdfLines(['every\u00AD', 'thing']), 'everything');
+    });
+
+    test('keeps the hyphen of a compound the book spells with one', () {
+      expect(joinPdfLines(['the sea-', 'shore']), 'the seashore');
+      expect(
+        joinPdfLines([
+          'the sea-',
+          'shore',
+        ], vocabulary: const PdfVocabulary({'sea-shore'})),
+        'the sea-shore',
+      );
+      expect(
+        joinPdfLines([
+          'to-',
+          'gether',
+        ], vocabulary: const PdfVocabulary({'together', 'to'})),
+        'together',
+      );
+    });
+
+    test('breaks inside the last part of a compound', () {
+      expect(joinPdfLines(['self-compla-', 'cency']), 'self-complacency');
+      expect(joinPdfLines(['what--some-', 'thing']), 'what--something');
+      expect(joinPdfLines(['a well-', 'known face']), 'a well-known face');
+    });
+  });
+
+  group('drop caps', () {
+    test('join the word they start, or stand alone as "A", "I" or "O"', () {
+      final page = _PageBuilder(1)
+        ..line('I${PdfLineBuilder.dropCapJoin}t is a truth that a long road')
+        ..line('is a long way.', right: 300)
+        ..line('A${PdfLineBuilder.dropCapJoin}long time ago the keeper said')
+        ..line('so.', right: 300);
+      final blocks = analyzer.analyze([page.build()]).chapters.single.blocks;
+      expect(blocks.whereType<ParagraphBlock>().map((p) => p.text), [
+        'It is a truth that a long road is a long way.',
+        'A long time ago the keeper said so.',
+      ]);
     });
   });
 
@@ -281,6 +350,48 @@ void main() {
         ], indent: false);
       final blocks = analyzer.analyze([page.build()]).chapters.single.blocks;
       expect(blocks.whereType<ParagraphBlock>(), hasLength(2));
+    });
+
+    test('measures paragraph gaps between baselines, not bottoms', () {
+      // The last line of the first paragraph hangs low (g, p, y), which
+      // used to hide the extra space after it.
+      final page = _PageBuilder(1)
+        ..line('Block one line one keeper harbour lantern stone')
+        ..line('block one line two happy gray days.', descends: 5)
+        ..y -= 7
+        ..line('Block two line one keeper harbour lantern stone')
+        ..line('block two line two waves rocks night.');
+      final blocks = analyzer.analyze([page.build()]).chapters.single.blocks;
+      expect(blocks.whereType<ParagraphBlock>(), hasLength(2));
+    });
+
+    test('spaced paragraphs in ragged text break only at the space', () {
+      final page = _PageBuilder(1);
+      for (var n = 0; n < 4; n++) {
+        page
+          ..line('${_spell('$n')} The keeper lit the lamp.', right: 300)
+          ..line('He looked out over the harbour and the rocks below')
+          ..line('and the night came down.', right: 280)
+          ..y -= 10;
+      }
+      final blocks = analyzer.analyze([page.build()]).chapters.single.blocks;
+      expect(blocks.whereType<ParagraphBlock>(), hasLength(4));
+    });
+
+    test('an indented one-line paragraph ending near the margin', () {
+      final page = _PageBuilder(1)
+        ..line(
+          '“You want to tell me, and I have no objection.”',
+          left: 78,
+          right: 528,
+        )
+        ..line('This was invitation enough.', left: 78, right: 250)
+        ..paragraph(_words('Prose', 3));
+      final blocks = analyzer.analyze([page.build()]).chapters.single.blocks;
+      expect(blocks.whereType<ParagraphBlock>().take(2).map((p) => p.text), [
+        '“You want to tell me, and I have no objection.”',
+        'This was invitation enough.',
+      ]);
     });
 
     test('continues a sentence across a page break', () {
