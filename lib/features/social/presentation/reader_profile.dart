@@ -104,9 +104,7 @@ class ReaderProfileView extends ConsumerWidget {
               ),
               ('${stats?.ratings ?? '–'}', 'Ratings'),
               (
-                stats == null || stats.ratings == 0
-                    ? '–'
-                    : stats.averageRating.toStringAsFixed(1),
+                stats?.averageRating?.toStringAsFixed(1) ?? '–',
                 'Avg rating',
               ),
               ('${stats?.friends ?? '–'}', 'Friends'),

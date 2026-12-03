@@ -266,4 +266,72 @@ void main() {
     expect(await repo.watchShelf('nobody').first, isEmpty);
     expect(await repo.watchBadges('nobody').first, isEmpty);
   });
+
+  group('readerStats', () {
+    Future<void> befriend(String a, String b) => db
+        .collection('users')
+        .doc(a)
+        .collection('friends')
+        .doc(b)
+        .set({'uid': b});
+
+    Future<void> rate(String uid, String bookKey, int rating) => db
+        .collection('books')
+        .doc(bookKey)
+        .collection('reviews')
+        .doc(uid)
+        .set({'uid': uid, 'rating': rating});
+
+    test('counts friends and averages ratings', () async {
+      await befriend('a', 'b');
+      await befriend('a', 'c');
+      await rate('a', 'emma', 5);
+      await rate('a', 'dracula', 2);
+      await rate('b', 'emma', 1);
+      final stats = await repo.readerStats('a');
+      expect(stats.friends, 2);
+      expect(stats.ratings, 2);
+      expect(stats.averageRating, 3.5);
+    });
+
+    test('no ratings yet: zero ratings and no average', () async {
+      await befriend('a', 'b');
+      final stats = await repo.readerStats('a');
+      expect(stats.friends, 1);
+      expect(stats.ratings, 0);
+      expect(stats.averageRating, isNull);
+    });
+
+    test('a failing ratings query still shows the friend count', () async {
+      await befriend('a', 'b');
+      final failing = CommunityRepository(_FailingReviews(db), 'me');
+      final stats = await failing.readerStats('a');
+      expect(stats.friends, 1);
+      expect(stats.ratings, isNull);
+      expect(stats.averageRating, isNull);
+    });
+  });
+}
+
+/// A database whose collection-group queries fail, as the live one did
+/// while the reviews index was missing.
+class _FailingReviews implements FirebaseFirestore {
+  _FailingReviews(this._db);
+
+  final FirebaseFirestore _db;
+
+  @override
+  Query<Map<String, dynamic>> collectionGroup(String collectionPath) =>
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'failed-precondition',
+        message: 'The query requires an index.',
+      );
+
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String path) =>
+      _db.collection(path);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

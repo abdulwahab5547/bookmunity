@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
 import 'community_models.dart';
 import 'feed_pager.dart';
@@ -287,18 +288,31 @@ class CommunityRepository {
   }
 
   /// Friend count and rating numbers, from aggregate queries so they
-  /// cannot be inflated by the reader.
+  /// cannot be inflated by the reader. The two are loaded independently: if
+  /// one fails (offline, missing index), the other still shows.
   Future<ReaderStats> readerStats(String owner) async {
-    final results = await Future.wait([
-      _user(owner, 'friends').count().get(),
-      _reviewsBy(owner).aggregate(count(), average('rating')).get(),
-    ]);
-    final friends = results[0];
-    final ratings = results[1];
+    Future<T?> orNull<T>(Future<T> Function() load) async {
+      try {
+        return await load();
+      } catch (error) {
+        debugPrint('Profile stats for $owner: $error');
+        return null;
+      }
+    }
+
+    final (friends, ratings) = await (
+      orNull(() => _user(owner, 'friends').count().get()),
+      orNull(
+        () => _reviewsBy(owner).aggregate(count(), average('rating')).get(),
+      ),
+    ).wait;
+    final ratingCount = ratings == null ? null : ratings.count ?? 0;
     return ReaderStats(
-      friends: friends.count ?? 0,
-      ratings: ratings.count ?? 0,
-      averageRating: ratings.getAverage('rating') ?? 0,
+      friends: friends == null ? null : friends.count ?? 0,
+      ratings: ratingCount,
+      averageRating: ratingCount == null || ratingCount == 0
+          ? null
+          : ratings!.getAverage('rating'),
     );
   }
 

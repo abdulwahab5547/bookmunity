@@ -610,7 +610,9 @@ class RatingSummary {
   final double average;
 }
 
-/// Public reading numbers shown on a profile.
+/// Public reading numbers shown on a profile. Each number is loaded on its
+/// own and is null when it could not be loaded, so one failing query never
+/// hides the others.
 class ReaderStats {
   const ReaderStats({
     required this.friends,
@@ -620,7 +622,9 @@ class ReaderStats {
 
   static const empty = ReaderStats(friends: 0, ratings: 0, averageRating: 0);
 
-  final int friends;
-  final int ratings;
-  final double averageRating;
+  final int? friends;
+  final int? ratings;
+
+  /// Null when unknown or when the reader has no ratings.
+  final double? averageRating;
 }
