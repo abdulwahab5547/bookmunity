@@ -45,7 +45,7 @@ void main() {
       expect(post.visibility, PostVisibility.friends);
       expect(post.reactions, {ReactionType.like: 3, ReactionType.wow: 1});
       expect(post.reactionTotal, 4);
-      expect(post.topReactions.first, ReactionType.like);
+      expect(post.topReactions.first, ReactionType.love);
       expect(post.commentCount, 4);
       expect(
         post.createdAt!.isAtSameMomentAs(DateTime.utc(2026, 1, 2)),
@@ -86,6 +86,29 @@ void main() {
       expect(changed.reactions, {ReactionType.love: 2, ReactionType.wow: 1});
       final removed = changed.withReaction(ReactionType.wow, null);
       expect(removed.reactions, {ReactionType.love: 2});
+    });
+
+    test('old Thumbs up reactions show and count as hearts', () {
+      final post = Post.fromMap('x', {
+        'type': 'quote',
+        'reactions': {'like': 2, 'love': 2, 'haha': 3},
+      })!;
+      // 2 old likes + 2 hearts outrank 3 laughs, and there is one heart.
+      expect(post.topReactions, [ReactionType.love, ReactionType.haha]);
+      expect(post.reactionTotal, 7);
+      expect(ReactionType.like.emoji, ReactionType.love.emoji);
+      expect(ReactionType.like.shown, ReactionType.love);
+    });
+
+    test('Thumbs up is never offered, a tap gives a heart', () {
+      expect(ReactionType.choices, isNot(contains(ReactionType.like)));
+      expect(ReactionType.choices.first, ReactionType.love);
+      expect(ReactionType.standard, ReactionType.love);
+      for (final type in ReactionType.values) {
+        expect(type.emoji, isNot('👍'));
+      }
+      // The rules still require every key, `like` included, on new posts.
+      expect(ReactionType.zeroCounts.keys, contains('like'));
     });
   });
 

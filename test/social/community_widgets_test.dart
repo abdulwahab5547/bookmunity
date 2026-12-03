@@ -163,33 +163,64 @@ void main() {
     );
   }
 
-  testWidgets('Like toggles a reaction and the picker changes it', (
-    tester,
-  ) async {
+  testWidgets('React gives a heart and the picker changes it', (tester) async {
     final db = await pumpApp(tester, const CommunityScreen());
     await tester.tap(find.text('Everyone'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('👍'), findsNothing);
 
-    await tester.tap(find.text('👍 Like').first);
+    await tester.tap(find.text('🤍 Love').first);
     await tester.pumpAndSettle();
     var post = await db.collection('posts').doc('ana_7').get();
-    expect(post.data()!['reactions']['like'], 1);
-    expect(find.text('👍 1'), findsOneWidget);
+    expect(post.data()!['reactions']['love'], 1);
+    expect(post.data()!['reactions']['like'], 0);
+    expect(find.text('❤️ 1'), findsOneWidget);
+    expect(find.text('❤️ Love'), findsOneWidget);
 
     await tester.tap(find.byTooltip('More reactions').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('❤️'));
+    expect(find.text('👍'), findsNothing);
+    await tester.tap(find.text('😂'));
     await tester.pumpAndSettle();
     post = await db.collection('posts').doc('ana_7').get();
-    expect(post.data()!['reactions'], containsPair('love', 1));
-    expect(post.data()!['reactions'], containsPair('like', 0));
-    expect(find.text('❤️ Love'), findsOneWidget);
+    expect(post.data()!['reactions'], containsPair('haha', 1));
+    expect(post.data()!['reactions'], containsPair('love', 0));
+    expect(find.text('😂 Haha'), findsOneWidget);
 
     // Tapping again removes it.
-    await tester.tap(find.text('❤️ Love'));
+    await tester.tap(find.text('😂 Haha'));
     await tester.pumpAndSettle();
     post = await db.collection('posts').doc('ana_7').get();
-    expect(post.data()!['reactions']['love'], 0);
+    expect(post.data()!['reactions']['haha'], 0);
+  });
+
+  testWidgets('An old Thumbs up shows as a heart and can be removed', (
+    tester,
+  ) async {
+    // A reaction left by app 1.0.0, which still had Thumbs up.
+    final db = FakeFirebaseFirestore();
+    await seed(db);
+    final post = db.collection('posts').doc('ana_7');
+    await post.collection('reactions').doc('me').set({
+      'uid': 'me',
+      'type': 'like',
+      'username': 'me',
+      'displayName': 'Me',
+    });
+    await post.update({'reactions.like': 1});
+
+    await pumpApp(tester, const CommunityScreen(), db: db);
+    await tester.tap(find.text('Everyone'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('👍'), findsNothing);
+    expect(find.text('❤️ 1'), findsOneWidget);
+    expect(find.text('❤️ Love'), findsOneWidget);
+
+    await tester.tap(find.text('❤️ Love'));
+    await tester.pumpAndSettle();
+    final after = await post.get();
+    expect(after.data()!['reactions']['like'], 0);
+    expect((await post.collection('reactions').get()).docs, isEmpty);
   });
 
   testWidgets('Post page: comment, reply and delete', (tester) async {

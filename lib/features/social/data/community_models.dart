@@ -82,12 +82,25 @@ enum PostVisibility {
 }
 
 /// Goodreads/Facebook-style reactions. One per reader per post.
+///
+/// [like] is the old Thumbs up. It is no longer offered: the app shows it as
+/// a heart and counts it with [love]. It stays in the data because the
+/// Firestore rules and older app versions still use the `like` key.
 enum ReactionType {
-  like('👍', 'Like'),
+  like('❤️', 'Love'),
   love('❤️', 'Love'),
   haha('😂', 'Haha'),
   wow('😮', 'Wow'),
   sad('😢', 'Sad');
+
+  /// What a quick tap on React gives.
+  static const standard = love;
+
+  /// The reactions a reader can pick, in picker order.
+  static const choices = [love, haha, wow, sad];
+
+  /// The reaction this one is shown and counted as ([like] → [love]).
+  ReactionType get shown => this == like ? love : this;
 
   const ReactionType(this.emoji, this.label);
 
@@ -233,9 +246,14 @@ class Post {
 
   int get reactionTotal => reactions.values.fold(0, (total, n) => total + n);
 
-  /// Most used reactions first (for the summary under a post).
+  /// Most used reactions first (for the summary under a post). Old Thumbs
+  /// up reactions count as hearts.
   List<ReactionType> get topReactions {
-    final entries = reactions.entries.toList()
+    final shown = <ReactionType, int>{};
+    reactions.forEach(
+      (type, n) => shown[type.shown] = (shown[type.shown] ?? 0) + n,
+    );
+    final entries = shown.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     return [for (final entry in entries) entry.key];
   }

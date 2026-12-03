@@ -319,7 +319,7 @@ class _PostCardState extends ConsumerState<PostCard> {
                 child: TextButton(
                   onPressed: () => _react(
                     reaction,
-                    reaction == null ? ReactionType.like : null,
+                    reaction == null ? ReactionType.standard : null,
                   ),
                   onLongPress: () => _pickReaction(reaction),
                   style: _actionStyle(theme, active: reaction != null),
@@ -327,7 +327,7 @@ class _PostCardState extends ConsumerState<PostCard> {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       reaction == null
-                          ? '👍 Like'
+                          ? '🤍 ${ReactionType.standard.label}'
                           : '${reaction.emoji} ${reaction.label}',
                     ),
                   ),
@@ -698,9 +698,9 @@ Future<ReactionChoice?> showReactionPicker(
               spacing: 4,
               runSpacing: 4,
               children: [
-                for (final type in ReactionType.values)
+                for (final type in ReactionType.choices)
                   Semantics(
-                    selected: type == current,
+                    selected: type == current?.shown,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
                       onTap: () => Navigator.pop(context, ReactionChoice(type)),
@@ -709,7 +709,7 @@ Future<ReactionChoice?> showReactionPicker(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(12),
-                          border: type == current
+                          border: type == current?.shown
                               ? Border.all(color: BrutalColors.blue, width: 2)
                               : null,
                         ),
