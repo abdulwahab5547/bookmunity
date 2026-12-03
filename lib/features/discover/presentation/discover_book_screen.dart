@@ -8,6 +8,7 @@ import '../../reader/presentation/reader_screen.dart';
 import '../data/discover_models.dart';
 import '../data/discover_providers.dart';
 import 'discover_widgets.dart';
+import 'modern_book_panel.dart';
 
 /// A free book: cover, details, and download → import → read.
 class DiscoverBookScreen extends ConsumerWidget {
@@ -30,7 +31,7 @@ class DiscoverBookScreen extends ConsumerWidget {
     ];
 
     return Scaffold(
-      appBar: const BrutalAppBar(title: 'Free book'),
+      appBar: BrutalAppBar(title: full.source.free ? 'Free book' : 'Book'),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
         children: [
@@ -66,7 +67,10 @@ class DiscoverBookScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 20),
-          _DownloadPanel(book: full, loadingDetails: details.isLoading),
+          if (full.source.free)
+            _DownloadPanel(book: full, loadingDetails: details.isLoading)
+          else
+            ModernBookPanel(book: full),
           if (full.alsoFrom.isNotEmpty) ...[
             const SizedBox(height: 20),
             SectionLabel('Also free from'),

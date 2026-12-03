@@ -1,0 +1,126 @@
+{
+ "numFound": 782,
+ "start": 0,
+ "numFoundExact": true,
+ "num_found": 782,
+ "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+ "q": "harari",
+ "offset": null,
+ "docs": [
+  {
+   "author_name": [
+    "Yuval Noah Harari"
+   ],
+   "cover_i": 8634250,
+   "ebook_access": "borrowable",
+   "first_publish_year": 2011,
+   "key": "/works/OL17075811W",
+   "language": [
+    "tur",
+    "rum",
+    "ita"
+   ],
+   "title": "Sapiens",
+   "subject": [
+    "Technology and civilization",
+    "Human beings",
+    "Historical Chronology",
+    "Historia universal"
+   ],
+   "readinglog_count": 6207
+  },
+  {
+   "author_name": [
+    "Yuval Noah Harari"
+   ],
+   "cover_i": 7914168,
+   "ebook_access": "borrowable",
+   "first_publish_year": 2015,
+   "key": "/works/OL17641518W",
+   "language": [
+    "fre",
+    "chi",
+    "hrv"
+   ],
+   "title": "ההיסטוריה של המחר",
+   "subject": [
+    "Civilization, modern, 21st century",
+    "Science and civilization",
+    "Technology and civilization",
+    "Forecasting"
+   ],
+   "readinglog_count": 581
+  },
+  {
+   "author_name": [
+    "Yuval Noah Harari"
+   ],
+   "cover_i": 10108277,
+   "ebook_access": "printdisabled",
+   "first_publish_year": 2018,
+   "key": "/works/OL17917961W",
+   "language": [
+    "spa",
+    "ger",
+    "fre"
+   ],
+   "title": "21 Lessons for the 21st Century",
+   "subject": [
+    "Modern Civilization",
+    "Twenty-first century",
+    "Forecasts",
+    "Social prediction"
+   ],
+   "readinglog_count": 495
+  },
+  {
+   "author_name": [
+    "Yuval Noah Harari"
+   ],
+   "cover_i": 14812834,
+   "ebook_access": "no_ebook",
+   "first_publish_year": 2024,
+   "key": "/works/OL37826293W",
+   "language": [
+    "ger",
+    "eng",
+    "spa"
+   ],
+   "title": "Nexus",
+   "subject": [
+    "nyt:combined-print-and-e-book-nonfiction=2024-09-29",
+    "New York Times bestseller",
+    "Nonfiction",
+    "History"
+   ],
+   "readinglog_count": 324
+  },
+  {
+   "author_name": [
+    "Yuval Noah Harari"
+   ],
+   "cover_i": 12118452,
+   "ebook_access": "no_ebook",
+   "first_publish_year": 2018,
+   "key": "/works/OL26159701W",
+   "title": "Yuval Noah Harari Seti",
+   "readinglog_count": 21,
+   "subject": [],
+   "language": []
+  },
+  {
+   "author_name": [
+    "FlashBooks Book Summaries"
+   ],
+   "ebook_access": "no_ebook",
+   "first_publish_year": 2017,
+   "key": "/works/OL29621052W",
+   "language": [
+    "eng"
+   ],
+   "title": "Summary of Sapiens by Yuval Noah Harari",
+   "readinglog_count": 18,
+   "subject": []
+  }
+ ]
+}

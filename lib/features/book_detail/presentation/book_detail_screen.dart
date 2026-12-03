@@ -383,8 +383,15 @@ class _MissingFileCardState extends ConsumerState<_MissingFileCard> {
     return result == null ? null : _resultMessage(result);
   }
 
+  /// Shelved without a file (e.g. a modern book from Discover): there is
+  /// no progress to bring back.
+  bool get _neverHadFile =>
+      widget.book.fileHash == null && widget.book.lastCfi == null;
+
   String _resultMessage(ImportResult result) => result.duplicate
       ? 'That file is already in your library as “${result.title}”.'
+      : _neverHadFile
+      ? 'Ready to read.'
       : 'Ready to read. Your progress and highlights are back.';
 
   @override
@@ -413,7 +420,11 @@ class _MissingFileCardState extends ConsumerState<_MissingFileCard> {
           Text(
             busy
                 ? (canDownload ? 'Downloading…' : 'Importing…')
-                : (canDownload ? 'Download again' : 'Import file'),
+                : (canDownload
+                      ? 'Download again'
+                      : _neverHadFile
+                      ? 'Import your copy'
+                      : 'Import file'),
           ),
         ],
       ),
@@ -428,6 +439,8 @@ class _MissingFileCardState extends ConsumerState<_MissingFileCard> {
             canDownload
                 ? 'Your progress, highlights and notes are saved. Download '
                       'the book again to keep reading.'
+                : _neverHadFile
+                ? 'Import a copy you own (EPUB or PDF) to read it here.'
                 : 'Your progress, highlights and notes are saved. Import '
                       'your EPUB of this book to keep reading.',
             style: theme.textTheme.bodyMedium,

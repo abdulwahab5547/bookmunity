@@ -1,12 +1,18 @@
 enum DiscoverSource {
   gutenberg('Project Gutenberg', 'Gutenberg'),
   standardEbooks('Standard Ebooks', 'Standard Ebooks'),
-  openLibrary('Open Library', 'Open Library');
+  openLibrary('Open Library', 'Open Library'),
+
+  /// Current, copyrighted books: shelve, review or import your own copy.
+  modern('Modern books', 'Modern');
 
   const DiscoverSource(this.label, this.shortLabel);
 
   final String label;
   final String shortLabel;
+
+  /// Whether the library's books can be downloaded for free.
+  bool get free => this != modern;
 }
 
 enum BookFormat {
@@ -57,6 +63,7 @@ class DiscoverBook {
     this.pageUrl,
     this.archiveIds = const [],
     this.alsoFrom = const [],
+    this.borrowable = false,
   });
 
   final DiscoverSource source;
@@ -91,6 +98,10 @@ class DiscoverBook {
   /// The same book from other sources, found while merging search results.
   final List<DiscoverBook> alsoFrom;
 
+  /// A modern book that Open Library lends for free (borrowed on their
+  /// site, not downloadable).
+  final bool borrowable;
+
   String get key => '${source.name}:$id';
 
   String get authorLine =>
@@ -119,6 +130,7 @@ class DiscoverBook {
     pageUrl: pageUrl,
     archiveIds: archiveIds,
     alsoFrom: alsoFrom ?? this.alsoFrom,
+    borrowable: borrowable,
   );
 }
 

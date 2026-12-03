@@ -10,6 +10,7 @@ import 'discover_http.dart';
 import 'discover_models.dart';
 import 'discover_repository.dart';
 import 'gutenberg_catalog.dart';
+import 'modern_books_catalog.dart';
 import 'open_library_catalog.dart';
 import 'standard_ebooks_catalog.dart';
 
@@ -17,10 +18,15 @@ final discoverHttpProvider = Provider<DiscoverHttp>((ref) => DiscoverHttp());
 
 final discoverRepositoryProvider = Provider<DiscoverRepository>((ref) {
   final http = ref.watch(discoverHttpProvider);
+  final gutenberg = GutenbergCatalog(http);
+  // Starts decoding the bundled catalogue (a second or two on a phone) as
+  // soon as Discover opens, so it is ready for the first search.
+  gutenberg.index.ignore();
   return DiscoverRepository([
     StandardEbooksCatalog(http),
-    GutenbergCatalog(http),
+    gutenberg,
     OpenLibraryCatalog(http),
+    ModernBooksCatalog(http),
   ]);
 });
 

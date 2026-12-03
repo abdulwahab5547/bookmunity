@@ -107,7 +107,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           textInputAction: TextInputAction.search,
           onSubmitted: _submit,
           decoration: InputDecoration(
-            hintText: 'Search free books by title or author',
+            hintText: 'Search books by title or author',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: value.text.isEmpty && query.isEmpty
                 ? null
@@ -128,7 +128,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       child: Row(
         children: [
-          for (final value in DiscoverRepository.preference)
+          for (final value in DiscoverRepository.tabs)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: BrutalChip(
@@ -279,7 +279,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Text(
-          'Results for “$query” in all libraries',
+          'Free books for “$query”',
           style: theme.textTheme.titleMedium,
         ),
       ),
@@ -308,7 +308,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               onRetry: _refresh,
             ),
           )
-        else if (value.books.isEmpty)
+        else if (value.books.isEmpty && value.modern.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
             child: EmptyState(
@@ -342,7 +342,37 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 ),
               ),
             ),
-          _grid(value.books, showSource: true),
+          if (value.books.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  'No free copies found.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            )
+          else
+            _grid(value.books, showSource: true),
+          if (value.modern.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 28, 16, 4),
+                child: Text('Modern books', style: theme.textTheme.titleMedium),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(
+                  'Not free to download. Add them to your shelves, review '
+                  'them, or import your own copy.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ),
+            _grid(value.modern, showSource: false),
+          ],
         ],
       ],
       _ => const [],

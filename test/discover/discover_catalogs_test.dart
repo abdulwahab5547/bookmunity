@@ -5,8 +5,11 @@ import 'package:bookmunity/features/discover/data/discover_http.dart';
 import 'package:bookmunity/features/discover/data/discover_models.dart';
 import 'package:bookmunity/features/discover/data/discover_repository.dart';
 import 'package:bookmunity/features/discover/data/gutenberg_catalog.dart';
+import 'package:bookmunity/features/discover/data/gutenberg_index.dart';
+import 'package:bookmunity/features/discover/data/modern_books_catalog.dart';
 import 'package:bookmunity/features/discover/data/open_library_catalog.dart';
 import 'package:bookmunity/features/discover/data/standard_ebooks_catalog.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -25,46 +28,117 @@ Map<String, dynamic> jsonFixture(String name) =>
     jsonDecode(fixture(name)) as Map<String, dynamic>;
 
 void main() {
-  group('Gutenberg (Gutendex)', () {
-    test('parses a listing with EPUB links, mirror and covers', () {
-      final page = GutenbergCatalog.parsePage(
-        jsonFixture('gutendex_popular.json'),
-      );
-      expect(page.books, hasLength(3));
-      expect(page.hasMore, isTrue);
-      final pride = page.books.first;
-      expect(pride.id, '1342');
-      expect(pride.title, 'Pride and Prejudice');
-      expect(pride.authors, ['Jane Austen']);
-      expect(pride.coverUrl, endsWith('pg1342.cover.medium.jpg'));
-      expect(pride.download!.urls, [
-        'https://www.gutenberg.org/ebooks/1342.epub3.images',
-        'https://gutenberg.pglaf.org/cache/epub/1342/pg1342-images-3.epub',
-      ]);
-      expect(pride.description, isNot(contains('automatically generated')));
-      expect(pride.subjects, contains('Courtship'));
-      expect(pride.popularity, greaterThan(1000));
-    });
+  group('Gutenberg (bundled catalogue)', () {
+    GutenbergCatalog catalog({http.Client? client}) => GutenbergCatalog(
+      DiscoverHttp(
+        client: client ?? MockClient((_) async => http.Response('', 404)),
+      ),
+      index: () async =>
+          GutenbergIndex.fromJson(jsonFixture('gutenberg_catalog_sample.json')),
+    );
 
-    test('asks Gutendex for public-domain EPUBs only', () async {
-      late Uri requested;
-      final catalog = GutenbergCatalog(
-        DiscoverHttp(
-          client: MockClient((request) async {
-            requested = request.url;
-            return utf8Response(fixture('gutendex_search_dracula.json'));
-          }),
-        ),
-      );
-      final page = await catalog.search('dracula');
-      expect(requested.queryParameters, containsPair('copyright', 'false'));
-      expect(
-        requested.queryParameters,
-        containsPair('mime_type', 'application/epub'),
-      );
-      expect(requested.queryParameters['search'], 'dracula');
+    test(
+      'lists the most downloaded books with EPUB links and covers',
+      () async {
+        final page = await catalog().browse(GutenbergCatalog.popular);
+        expect(page.books, hasLength(GutenbergCatalog.pageSize));
+        expect(page.hasMore, isTrue);
+        final pride = page.books.first;
+        expect(pride.id, '1342');
+        expect(pride.title, 'Pride and Prejudice');
+        expect(pride.authors, ['Jane Austen']);
+        expect(
+          pride.coverUrl,
+          'https://gutenberg.pglaf.org/cache/epub/1342/pg1342.cover.medium.jpg',
+        );
+        expect(pride.download!.urls, [
+          'https://www.gutenberg.org/ebooks/1342.epub3.images',
+          'https://gutenberg.pglaf.org/cache/epub/1342/pg1342-images-3.epub',
+        ]);
+        expect(pride.popularity, greaterThan(1000));
+        final more = await catalog().browse(GutenbergCatalog.popular, page: 2);
+        expect(more.books.first.id, isNot(pride.id));
+      },
+    );
+
+    test('searches titles and authors on the phone, no request', () async {
+      var requests = 0;
+      final page = await catalog(
+        client: MockClient((_) async {
+          requests++;
+          return http.Response('', 503);
+        }),
+      ).search('DRACULA stoker');
       expect(page.books.first.title, 'Dracula');
       expect(page.books.first.authors, ['Bram Stoker']);
+      expect(page.books.map((book) => book.title), contains("Dracula's Guest"));
+      expect(requests, 0);
+      expect((await catalog().search('austen pride')).books.single.id, '1342');
+      expect((await catalog().search('   ')).books, isEmpty);
+    });
+
+    test('topic and newest shelves', () async {
+      final romance = await catalog().browse(
+        const DiscoverShelf('topic:love stories', 'Romance'),
+      );
+      expect(
+        romance.books.map((book) => book.title),
+        contains('Pride and Prejudice'),
+      );
+      final newest = await catalog().browse(GutenbergCatalog.newest);
+      final ids = [for (final book in newest.books) int.parse(book.id)];
+      expect(ids, orderedEquals([...ids]..sort((a, b) => b.compareTo(a))));
+    });
+
+    test('details read the summary and subjects from the RDF record', () async {
+      final asked = <String>[];
+      final dracula = (await catalog().search('dracula stoker')).books.first;
+      final book = await catalog(
+        client: MockClient((request) async {
+          asked.add(request.url.host);
+          // gutenberg.org is down: the mirror answers.
+          if (request.url.host == 'www.gutenberg.org') {
+            return http.Response('maintenance', 503);
+          }
+          if (request.method == 'HEAD') {
+            return http.Response('', 200, headers: {'content-length': '1234'});
+          }
+          return utf8Response(fixture('gutenberg_pg345.rdf'));
+        }),
+      ).details(dracula);
+      expect(asked.take(2), ['www.gutenberg.org', 'gutenberg.pglaf.org']);
+      expect(book.description, startsWith('"Dracula" by Bram Stoker'));
+      expect(book.description, isNot(contains('automatically generated')));
+      expect(book.subjects, contains('Vampires'));
+      expect(book.download!.sizeBytes, 1234);
+    });
+
+    test('the real bundled catalogue decodes and searches fast', () {
+      final watch = Stopwatch()..start();
+      final index = GutenbergIndex.decode(
+        File(GutenbergIndex.asset).readAsBytesSync(),
+      );
+      final decoded = watch.elapsedMilliseconds;
+      expect(index.entries.length, greaterThan(70000));
+      expect(index.entries.first.title, isNotEmpty);
+      watch.reset();
+      final results = index.search('sherlock holmes');
+      expect(results.first.authors, contains('Arthur Conan Doyle'));
+      expect(watch.elapsedMilliseconds, lessThan(500));
+      // Printed for reference; decoding runs in a background isolate.
+      debugPrint('decode ${decoded}ms, search ${watch.elapsedMilliseconds}ms');
+    });
+
+    test('the bundled catalogue decodes', () {
+      final index = GutenbergIndex.fromJson(
+        jsonFixture('gutenberg_catalog_sample.json'),
+      );
+      expect(index.topics, contains('detective'));
+      expect(
+        index.entries.first.downloads,
+        greaterThan(index.entries.last.downloads),
+      );
+      expect(GutenbergIndex.normalize('Les Misérables'), 'les miserables');
     });
   });
 
@@ -259,6 +333,7 @@ void main() {
           DiscoverHttp(
             client: MockClient((_) async => http.Response('down', 503)),
           ),
+          index: () async => throw StateError('asset missing'),
         ),
         StandardEbooksCatalog(
           DiscoverHttp(
@@ -293,6 +368,126 @@ void main() {
         isA<DiscoverOfflineException>(),
       );
       expect(result.offline, isFalse);
+    });
+  });
+
+  group('Modern books (Open Library)', () {
+    test('lists copyrighted books with covers and lending links', () {
+      final page = ModernBooksCatalog.parseDocs(
+        jsonFixture('open_library_modern_search_harari.json')['docs'],
+      );
+      final sapiens = page.books.first;
+      expect(sapiens.source, DiscoverSource.modern);
+      expect(sapiens.title, 'Sapiens');
+      expect(sapiens.authors, ['Yuval Noah Harari']);
+      expect(sapiens.coverUrl, startsWith('https://covers.openlibrary.org/'));
+      expect(sapiens.download, isNull);
+      expect(sapiens.borrowable, isTrue);
+      expect(sapiens.pageUrl, startsWith('https://openlibrary.org/works/'));
+      expect(
+        page.books.map((book) => book.title),
+        contains('21 Lessons for the 21st Century'),
+      );
+      final links = ModernBooksCatalog.storeLinks(sapiens);
+      expect(links.map((link) => link.label), [
+        'Google Play Books',
+        'Amazon',
+        'Borrow at Open Library',
+      ]);
+      expect(links.first.url.queryParameters['q'], 'Sapiens Yuval Noah Harari');
+    });
+
+    test('leaves free scans to the Open Library source', () {
+      final page = ModernBooksCatalog.parseDocs([
+        {'key': '/works/OL1W', 'title': 'Dracula', 'ebook_access': 'public'},
+        {'key': '/works/OL2W', 'title': 'Nexus', 'ebook_access': 'no_ebook'},
+        {'key': '/books/OL3M', 'title': 'An edition, not a work'},
+      ]);
+      expect(page.books.map((book) => book.title), ['Nexus']);
+    });
+
+    test('browses weekly trending books', () async {
+      final catalog = ModernBooksCatalog(
+        DiscoverHttp(
+          client: MockClient((request) async {
+            expect(request.url.path, '/trending/weekly.json');
+            return utf8Response(fixture('open_library_trending_weekly.json'));
+          }),
+        ),
+      );
+      final page = await catalog.browse(ModernBooksCatalog.trending);
+      expect(page.books.first.title, 'Atomic Habits');
+      expect(page.hasMore, isTrue);
+    });
+
+    test('subject shelves ask for recent English books, most read', () async {
+      Uri? asked;
+      final catalog = ModernBooksCatalog(
+        DiscoverHttp(
+          client: MockClient((request) async {
+            asked = request.url;
+            return utf8Response('{"numFound": 0, "docs": []}');
+          }),
+        ),
+      );
+      await catalog.browse(catalog.shelves[1]);
+      expect(asked!.queryParameters['q'], contains('first_publish_year'));
+      expect(asked!.queryParameters['q'], contains('language:eng'));
+      expect(asked!.queryParameters['sort'], 'readinglog');
+    });
+
+    test('details add the description from the work record', () async {
+      final catalog = ModernBooksCatalog(
+        DiscoverHttp(
+          client: MockClient(
+            (_) async =>
+                utf8Response(fixture('open_library_work_atomic_habits.json')),
+          ),
+        ),
+      );
+      final book = await catalog.details(
+        const DiscoverBook(
+          source: DiscoverSource.modern,
+          id: '/works/OL17930368W',
+          title: 'Atomic Habits',
+        ),
+      );
+      expect(book.description, startsWith('No matter your goals'));
+      expect(book.subjects, contains('Habit'));
+    });
+
+    test('search lists modern books apart, without free duplicates', () async {
+      DiscoverHttp answering(String body) =>
+          DiscoverHttp(client: MockClient((_) async => utf8Response(body)));
+      final repository = DiscoverRepository([
+        StandardEbooksCatalog(
+          answering(fixture('standard_ebooks_search_dracula.xml')),
+        ),
+        ModernBooksCatalog(
+          answering(
+            jsonEncode({
+              'numFound': 2,
+              'docs': [
+                {
+                  'key': '/works/OL1W',
+                  'title': 'Dracula',
+                  'author_name': ['Bram Stoker'],
+                  'ebook_access': 'borrowable',
+                },
+                {
+                  'key': '/works/OL2W',
+                  'title': 'Dracula Daily',
+                  'author_name': ['Matt Kirkland'],
+                  'ebook_access': 'no_ebook',
+                },
+              ],
+            }),
+          ),
+        ),
+      ]);
+      final result = await repository.searchAll('dracula');
+      expect(result.books.single.source, DiscoverSource.standardEbooks);
+      expect(result.modern.map((book) => book.title), ['Dracula Daily']);
     });
   });
 

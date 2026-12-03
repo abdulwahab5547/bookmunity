@@ -1,0 +1,423 @@
+{
+"version": 1,
+"built": "2026-12-03",
+"topics": [
+"adventure",
+"science fiction",
+"detective",
+"love stories",
+"horror",
+"children",
+"poetry",
+"philosophy",
+"history",
+"humor"
+],
+"books": [
+[
+1342,
+"Pride and Prejudice",
+"Jane Austen",
+"en",
+208430,
+8,
+1998
+],
+[
+84,
+"Frankenstein; or, The modern Prometheus",
+"Mary Wollstonecraft Shelley",
+"en",
+182729,
+18,
+1993
+],
+[
+2701,
+"Moby Dick; Or, The Whale",
+"Herman Melville",
+"en",
+172569,
+1,
+2001
+],
+[
+11,
+"Alice's Adventures in Wonderland",
+"Lewis Carroll",
+"en",
+121623,
+32,
+2008
+],
+[
+1661,
+"The Adventures of Sherlock Holmes",
+"Arthur Conan Doyle",
+"en",
+96353,
+4,
+1999
+],
+[
+37683,
+"Chambers's Twentieth Century Dictionary (part 1 of 4: A-D)",
+"",
+"en",
+94005,
+0,
+2011
+],
+[
+1513,
+"Romeo and Juliet",
+"William Shakespeare",
+"en",
+81893,
+0,
+1998
+],
+[
+345,
+"Dracula",
+"Bram Stoker",
+"en",
+78131,
+16,
+1995
+],
+[
+100,
+"The Complete Works of William Shakespeare",
+"William Shakespeare",
+"en",
+76146,
+64,
+1994
+],
+[
+43,
+"The strange case of Dr. Jekyll and Mr. Hyde",
+"Robert Louis Stevenson",
+"en",
+71859,
+18,
+2008
+],
+[
+145,
+"Middlemarch",
+"George Eliot",
+"en",
+70535,
+8,
+1994
+],
+[
+49297,
+"The Works of William Shakespeare [Cambridge Edition] [Vol. 5 of 9]",
+"William Shakespeare",
+"en",
+67762,
+0,
+2015
+],
+[
+67979,
+"The Blue Castle: a novel",
+"L. M. Montgomery",
+"en",
+62659,
+256,
+2022
+],
+[
+2554,
+"Crime and Punishment",
+"Fyodor Dostoyevsky",
+"en",
+62172,
+4,
+2006
+],
+[
+1260,
+"Jane Eyre: An Autobiography",
+"Charlotte Brontë",
+"en",
+57519,
+8,
+1998
+],
+[
+2680,
+"Meditations",
+"Emperor of Rome Marcus Aurelius",
+"en",
+53383,
+128,
+2001
+],
+[
+1184,
+"The Count of Monte Cristo",
+"Alexandre Dumas; Auguste Maquet",
+"en",
+53145,
+257,
+1998
+],
+[
+2641,
+"A Room with a View",
+"E. M. Forster",
+"en",
+52959,
+512,
+2001
+],
+[
+174,
+"The Picture of Dorian Gray",
+"Oscar Wilde",
+"en",
+52851,
+384,
+1994
+],
+[
+37106,
+"Little Women; Or, Meg, Jo, Beth, and Amy",
+"Louisa May Alcott",
+"en",
+51164,
+32,
+2011
+],
+[
+98,
+"A Tale of Two Cities",
+"Charles Dickens",
+"en",
+50704,
+256,
+1994
+],
+[
+64317,
+"The Great Gatsby",
+"F. Scott Fitzgerald",
+"en",
+50662,
+0,
+2021
+],
+[
+65238,
+"The Secret of Chimneys",
+"Agatha Christie",
+"en",
+50307,
+5,
+2021
+],
+[
+2600,
+"War and Peace",
+"Tolstoy, Leo, graf",
+"en",
+48773,
+256,
+2001
+],
+[
+62383,
+"A Biblia Sagrada, Contendo o Velho e o Novo Testamento",
+"",
+"pt",
+47118,
+0,
+2020
+],
+[
+78027,
+"Les enchantements de la forêt",
+"André Theuriet",
+"fr",
+47001,
+256,
+2026
+],
+[
+1952,
+"The Yellow Wallpaper",
+"Charlotte Perkins Gilman",
+"en",
+46806,
+0,
+1999
+],
+[
+1259,
+"Twenty years after",
+"Alexandre Dumas; Auguste Maquet",
+"en",
+46606,
+257,
+1998
+],
+[
+1727,
+"The Odyssey Rendered into English prose for the use of those who cannot read the original",
+"Homer",
+"en",
+46518,
+64,
+1999
+],
+[
+1232,
+"The Prince",
+"Niccolò Machiavelli",
+"en",
+45102,
+384,
+2006
+],
+[
+394,
+"Cranford",
+"Elizabeth Cleghorn Gaskell",
+"en",
+44534,
+0,
+1996
+],
+[
+2160,
+"The Expedition of Humphry Clinker",
+"T. Smollett",
+"en",
+43773,
+0,
+2000
+],
+[
+16389,
+"The Enchanted April",
+"Elizabeth Von Arnim",
+"en",
+42814,
+8,
+2005
+],
+[
+74,
+"The Adventures of Tom Sawyer, Complete",
+"Mark Twain",
+"en",
+42779,
+545,
+2004
+],
+[
+3207,
+"Leviathan",
+"Thomas Hobbes",
+"en",
+42218,
+384,
+2002
+],
+[
+23,
+"Narrative of the Life of Frederick Douglass, an American Slave",
+"Frederick Douglass",
+"en",
+42092,
+256,
+2006
+],
+[
+49008,
+"The Works of William Shakespeare [Cambridge Edition] [Vol. 8 of 9]",
+"William Shakespeare",
+"en",
+40595,
+0,
+2015
+],
+[
+59828,
+"The String of Pearls; Or, The Barber of Fleet Street. A Domestic Romance.",
+"James Malcolm Rymer; Thomas Peckett Prest",
+"en",
+40572,
+16,
+2019
+],
+[
+25344,
+"The Scarlet Letter",
+"Nathaniel Hawthorne",
+"en",
+40057,
+288,
+2008
+],
+[
+6593,
+"History of Tom Jones, a Foundling",
+"Henry Fielding",
+"en",
+39679,
+512,
+2004
+],
+[
+45839,
+"Dracula",
+"Bram Stoker",
+"en",
+10516,
+16,
+2014
+],
+[
+10150,
+"Dracula's Guest",
+"Bram Stoker",
+"en",
+3502,
+16,
+2003
+],
+[
+79996,
+"The emancipation of women and its probable consequences",
+"Adele Crepaz",
+"en",
+620,
+0,
+2026
+],
+[
+79992,
+"Documents scientifiques de la mission Tilho (1906-1909), Tome 2",
+"Mission Tilho",
+"fr",
+316,
+0,
+2026
+],
+[
+80000,
+"The birds of America, from drawings made in the United States and their territories: Vol. 1 (of 7)",
+"John James Audubon",
+"en",
+0,
+0,
+2026
+]
+]
+}
