@@ -84,6 +84,19 @@ inflating counters, deleting other people's comments, reading friends-only
 posts as a stranger, ...), and finally checks that every readable post's
 counters equal its actual reaction and comment documents.
 
+## Checking the Friends feed group size
+
+```bash
+firebase emulators:exec --only firestore --project demo-bookmunity \
+  "node tools/seed/check-feed-limit.mjs"
+```
+
+Run from the repo root (needs Java 21+). The rules check every author of a
+Friends-feed query (two lookups each) and Firestore allows 20 lookups per
+query, so the app asks for 10 friends at a time
+(`CommunityLimits.friendsPerFeedQuery`). This checks that 10 friends pass
+and 11 are refused; if it fails after a rules change, lower the group size.
+
 ## Checking the account deletion rules
 
 ```bash

@@ -289,17 +289,65 @@ void main() {
       expect(chunked(<int>[], 30), isEmpty);
     });
   });
+
+  group('FallbackSource', () {
+    test('uses the primary while it works', () async {
+      final source = FallbackSource<int>(
+        primary: _ListSource([3, 2, 1]),
+        fallback: () => throw StateError('not needed'),
+        fallsBackOn: (_) => true,
+      );
+      expect((await source.fetch(5)).items, [3, 2, 1]);
+      expect(source.fellBack, isFalse);
+    });
+
+    test('a refused group shows its fallback instead of failing', () async {
+      Object? reported;
+      final source = FallbackSource<int>(
+        primary: _ListSource([9, 8], failAfter: 1),
+        fallback: () => _ListSource([7, 6]),
+        fallsBackOn: (error) => error == 'denied',
+        onFallBack: (error) => reported = error,
+      );
+      final pager = MergedPager<int>([
+        source,
+        _ListSource([10, 5]),
+      ], timeOf: (value) => DateTime.fromMillisecondsSinceEpoch(value));
+      final all = <int>[];
+      while (pager.hasMore) {
+        all.addAll(await pager.next(1));
+      }
+      expect(all, [10, 9, 7, 6, 5]);
+      expect(source.fellBack, isTrue);
+      expect(reported, 'denied');
+    });
+
+    test('other errors are not hidden', () async {
+      final source = FallbackSource<int>(
+        primary: _ListSource([1], failAfter: 0, error: 'offline'),
+        fallback: () => _ListSource([1]),
+        fallsBackOn: (error) => error == 'denied',
+      );
+      await expectLater(source.fetch(1), throwsA('offline'));
+      expect(source.fellBack, isFalse);
+    });
+  });
 }
 
 class _ListSource implements PagedSource<int> {
-  _ListSource(this.values);
+  _ListSource(this.values, {this.failAfter, this.error = 'denied'});
 
   final List<int> values;
+
+  /// Fails every fetch after this many have succeeded.
+  final int? failAfter;
+  final Object error;
   final requests = <int>[];
   var _offset = 0;
 
   @override
   Future<SourcePage<int>> fetch(int count) async {
+    if (failAfter != null && requests.length >= failAfter!) throw error;
     requests.add(count);
     final end = (_offset + count).clamp(0, values.length);
     final page = values.sublist(_offset, end);

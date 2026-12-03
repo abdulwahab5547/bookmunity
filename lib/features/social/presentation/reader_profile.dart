@@ -103,10 +103,7 @@ class ReaderProfileView extends ConsumerWidget {
                 'Read',
               ),
               ('${stats?.ratings ?? '–'}', 'Ratings'),
-              (
-                stats?.averageRating?.toStringAsFixed(1) ?? '–',
-                'Avg rating',
-              ),
+              (stats?.averageRating?.toStringAsFixed(1) ?? '–', 'Avg rating'),
               ('${stats?.friends ?? '–'}', 'Friends'),
               ('${profile.currentStreak}', 'Day streak'),
               (

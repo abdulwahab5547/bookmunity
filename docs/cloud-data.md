@@ -177,9 +177,13 @@ made. Quotes are an explicit action and always post.
   public; quotes let the reader pick.
 - Everyone: `where visibility == 'public' orderBy createdAt desc`.
 - Friends: `where authorUid in [me + friends] orderBy createdAt desc`, one
-  query per 30 authors (`whereIn` limit), merged newest first client-side
-  (`MergedPager`). The rules evaluate each `in` value, so friends-only posts
-  are allowed only when every listed author is the reader or a friend.
+  query per 10 friends (the reader's own posts go with the first), merged
+  newest first client-side (`MergedPager`). The rules evaluate each `in`
+  value, so friends-only posts are allowed only when every listed author is
+  the reader or a friend. Each friend costs the rules two lookups
+  (friendship, block) and Firestore allows 20 per query, so 11 friends in
+  one query are refused; `tools/seed/check-feed-limit.mjs` checks this. A
+  group the rules still refuse falls back to its public posts.
 - A profile lists `authorUid == X` (plus `visibility == 'public'` unless X
   is the reader or a friend). Book pages list public quotes by `bookKey`.
 - Pagination is cursor based (`startAfterDocument`), 15 posts per page.

@@ -42,15 +42,41 @@ class CommunityRepository {
     _newestFirst.where('visibility', isEqualTo: PostVisibility.public.name),
   ]);
 
-  /// Posts (public and friends-only) by the user and their friends. One
-  /// query per 30 authors (`whereIn` limit), merged newest first. The rules
-  /// allow this because every author in the query is a friend or the user.
+  /// Posts (public and friends-only) by the user and their friends, merged
+  /// newest first from one query per [CommunityLimits.friendsPerFeedQuery]
+  /// friends (the user's own posts go with the first group). The rules
+  /// allow each query because every author in it is a friend or the user.
+  ///
+  /// If the rules still refuse a group (e.g. a friendship that was only
+  /// half removed), that group falls back to its public posts rather than
+  /// failing the whole feed.
   MergedPager<Post> friends(Iterable<String> friendUids) {
-    final authors = {uid, ...friendUids}.toList();
-    return _pager([
-      for (final chunk in chunked(authors, CommunityLimits.whereInChunk))
-        _newestFirst.where('authorUid', whereIn: chunk),
-    ]);
+    final others = {...friendUids}..remove(uid);
+    final groups = chunked(
+      others.toList(),
+      CommunityLimits.friendsPerFeedQuery,
+    );
+    if (groups.isEmpty) groups.add([]);
+    groups.first.insert(0, uid);
+    return MergedPager([
+      for (final authors in groups)
+        _friendsGroup(_newestFirst.where('authorUid', whereIn: authors)),
+    ], timeOf: (post) => post.createdAt);
+  }
+
+  PagedSource<Post> _friendsGroup(Query<Map<String, dynamic>> query) {
+    final all = _QuerySource(query);
+    return FallbackSource(
+      primary: all,
+      fallback: () => _QuerySource(
+        query.where('visibility', isEqualTo: PostVisibility.public.name),
+        after: all.last,
+      ),
+      fallsBackOn: (error) =>
+          error is FirebaseException && error.code == 'permission-denied',
+      onFallBack: (error) =>
+          debugPrint('Friends feed: showing public posts for a group: $error'),
+    );
   }
 
   /// A reader's posts. Friends-only posts are included only when the
@@ -331,10 +357,14 @@ class CommunityRepository {
 
 /// One Firestore query read page by page with a cursor.
 class _QuerySource implements PagedSource<Post> {
-  _QuerySource(this._query);
+  _QuerySource(this._query, {DocumentSnapshot<Map<String, dynamic>>? after})
+    : _last = after;
 
   final Query<Map<String, dynamic>> _query;
   DocumentSnapshot<Map<String, dynamic>>? _last;
+
+  /// The last document returned so far (the cursor).
+  DocumentSnapshot<Map<String, dynamic>>? get last => _last;
 
   @override
   Future<SourcePage<Post>> fetch(int count) async {

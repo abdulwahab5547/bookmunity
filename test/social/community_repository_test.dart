@@ -195,23 +195,33 @@ void main() {
     expect(pager.hasMore, isFalse);
   });
 
-  test('friends() covers more than 30 authors and includes me', () async {
-    final friends = [for (var i = 0; i < 40; i++) 'f$i'];
-    for (var i = 0; i < 40; i++) {
-      await db.collection('posts').doc('f${i}_p').set(postDoc('f$i', i));
-    }
-    await db.collection('posts').doc('me_p').set(postDoc('me', 50));
-    await db.collection('posts').doc('stranger_p').set(postDoc('zz', 55));
-    final pager = repo.friends(friends);
-    final all = <Post>[];
-    while (pager.hasMore) {
-      all.addAll(await pager.next(7));
-    }
-    expect(all, hasLength(41));
-    expect(all.first.id, 'me_p');
-    expect(all.last.id, 'f0_p');
-    expect(all.map((p) => p.id).toSet(), hasLength(41));
-    expect(all.any((p) => p.authorUid == 'zz'), isFalse);
+  test(
+    'friends() covers many friends in small groups and includes me',
+    () async {
+      final friends = [for (var i = 0; i < 40; i++) 'f$i'];
+      for (var i = 0; i < 40; i++) {
+        await db.collection('posts').doc('f${i}_p').set(postDoc('f$i', i));
+      }
+      await db.collection('posts').doc('me_p').set(postDoc('me', 50));
+      await db.collection('posts').doc('stranger_p').set(postDoc('zz', 55));
+      final pager = repo.friends(friends);
+      final all = <Post>[];
+      while (pager.hasMore) {
+        all.addAll(await pager.next(7));
+      }
+      expect(all, hasLength(41));
+      expect(all.first.id, 'me_p');
+      expect(all.last.id, 'f0_p');
+      expect(all.map((p) => p.id).toSet(), hasLength(41));
+      expect(all.any((p) => p.authorUid == 'zz'), isFalse);
+    },
+  );
+
+  test('friends() with no friends shows only my posts', () async {
+    await db.collection('posts').doc('me_p').set(postDoc('me', 1));
+    await db.collection('posts').doc('zz_p').set(postDoc('zz', 2));
+    final posts = await repo.friends(const []).next(10);
+    expect(posts.map((p) => p.id), ['me_p']);
   });
 
   test('postsBy() hides friends-only posts unless allowed', () async {

@@ -26,8 +26,12 @@ abstract final class CommunityLimits {
   static const badge = 60;
   static const coverUrl = 500;
 
-  /// Firestore `whereIn` accepts at most 30 values.
-  static const whereInChunk = 30;
+  /// Friends per Friends-feed query. The rules check every author of the
+  /// query (friendship and block: two lookups each) and Firestore allows 20
+  /// lookups per query, so 11 friends in one query are refused ("You don't
+  /// have access to this"). The reader's own posts need no lookup.
+  /// Checked against the rules by tools/seed/check-feed-limit.mjs.
+  static const friendsPerFeedQuery = 10;
 }
 
 enum PostType {

@@ -17,8 +17,8 @@ abstract class PagedSource<T> {
 
 /// Merges several newest-first [PagedSource]s into one newest-first feed.
 ///
-/// Needed because Firestore's `whereIn` takes at most 30 values: the Friends
-/// feed runs one query per chunk of 30 authors. Each source keeps a buffer
+/// Needed because the Friends feed runs one query per small group of
+/// authors (see `CommunityLimits.friendsPerFeedQuery`). Each source keeps a buffer
 /// of fetched-but-unshown items; a page takes the newest items across all
 /// buffers, refilling a buffer only when it runs low, so nothing is skipped
 /// or shown twice.
@@ -94,6 +94,46 @@ class _Buffered<T> {
     buffer.addAll(page.items);
     // An empty page also means the end, whatever the source claims.
     exhausted = page.exhausted || page.items.isEmpty;
+  }
+}
+
+/// A source that switches to [fallback] when [primary] fails with an error
+/// that [fallsBackOn] accepts, e.g. a Friends feed query the rules refuse:
+/// the fallback (that group's public posts) keeps the feed working instead
+/// of failing it as a whole. Other errors are rethrown.
+///
+/// [fallback] is built when needed and continues after the last item the
+/// primary returned, so nothing is shown twice or out of order.
+class FallbackSource<T> implements PagedSource<T> {
+  FallbackSource({
+    required this.primary,
+    required this.fallback,
+    required this.fallsBackOn,
+    this.onFallBack,
+  });
+
+  final PagedSource<T> primary;
+  final PagedSource<T> Function() fallback;
+  final bool Function(Object error) fallsBackOn;
+
+  /// Called once, when the fallback takes over (for logging).
+  final void Function(Object error)? onFallBack;
+
+  PagedSource<T>? _fallback;
+
+  bool get fellBack => _fallback != null;
+
+  @override
+  Future<SourcePage<T>> fetch(int count) async {
+    final active = _fallback;
+    if (active != null) return active.fetch(count);
+    try {
+      return await primary.fetch(count);
+    } catch (error) {
+      if (!fallsBackOn(error)) rethrow;
+      onFallBack?.call(error);
+      return (_fallback = fallback()).fetch(count);
+    }
   }
 }
 
