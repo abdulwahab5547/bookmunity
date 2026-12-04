@@ -877,9 +877,31 @@ class PdfVocabulary {
     final first = stem.toLowerCase();
     final second = right.toLowerCase();
     if (second == 'up') return true;
-    return _compoundPrefixes.contains(first) &&
+    if (_compoundPrefixes.contains(first) &&
         second.length >= 4 &&
-        !_suffixes.any(second.startsWith);
+        !_suffixes.any(second.startsWith)) {
+      return true;
+    }
+    // A short prefix ending in the vowel the next part starts with:
+    // "re-" + "evaluate", "co-" + "operate".
+    if (first.length <= 4 &&
+        'aeiou'.contains(first[first.length - 1]) &&
+        second.startsWith(first[first.length - 1])) {
+      return true;
+    }
+    // Two words the book uses on their own, neither of them a fragment
+    // ("all-" + "conquering", "human-" + "induced", "eighteen-" + "year"):
+    // a typesetter's break leaves a piece that is not a word ("con-" +
+    // "quering") or a bare ending ("north-" + "ward" is caught above when
+    // the book writes "northward" elsewhere).
+    return first.length >= 3 &&
+        second.length >= 3 &&
+        knows(first) &&
+        knows(second) &&
+        !_suffixes.any(
+          (suffix) =>
+              second.startsWith(suffix) && second.length <= suffix.length + 1,
+        );
   }
 
   // Words that start hyphenated compounds rather than being cut from one:

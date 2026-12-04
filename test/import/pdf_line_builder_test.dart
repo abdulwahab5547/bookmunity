@@ -136,4 +136,34 @@ void main() {
     expect(line.baseline, 700);
     expect(line.bottom, lessThan(700));
   });
+
+  test('a justified line stretched by wide gaps stays one line', () {
+    final page = _Page();
+    // Word spacing stretched to fill the line before a long address.
+    var x = page.write('US', x: 72, base: 700);
+    x = page.write('Census', x: x + 40, base: 700);
+    x = page.write('Bureau,', x: x + 40, base: 700);
+    page
+      ..write('accessed', x: x + 40, base: 700)
+      ..control('\r\n')
+      ..write('https://example.org/data.html.', x: 72, base: 685);
+    expect(page.lines().map((line) => line.text), [
+      'US Census Bureau, accessed',
+      'https://example.org/data.html.',
+    ]);
+  });
+
+  test('a gutter shared by several lines still splits columns', () {
+    final page = _Page();
+    for (var row = 0; row < 3; row++) {
+      final base = 700.0 - row * 15;
+      page
+        ..write('left column text', x: 72, base: base)
+        ..write('right column text', x: 320, base: base)
+        ..control('\r\n');
+    }
+    final texts = page.lines().map((line) => line.text).toList();
+    expect(texts.where((text) => text == 'left column text'), hasLength(3));
+    expect(texts.where((text) => text == 'right column text'), hasLength(3));
+  });
 }

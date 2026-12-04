@@ -148,6 +148,52 @@ void main() {
       expect(joinPdfLines(['so--', 'then']), 'so--then');
     });
 
+    test('keeps the hyphen between two words the book uses on their own', () {
+      const vocabulary = PdfVocabulary({
+        'all',
+        'conquering',
+        'human',
+        'induced',
+        'north',
+        'ward',
+        'con',
+      });
+      expect(
+        joinPdfLines(['an all-', 'conquering army'], vocabulary: vocabulary),
+        'an all-conquering army',
+      );
+      expect(
+        joinPdfLines(['human-', 'induced change'], vocabulary: vocabulary),
+        'human-induced change',
+      );
+      // A piece that is not a word, or a bare ending, was a typesetter's
+      // break.
+      expect(
+        joinPdfLines(['the con-', 'quering army'], vocabulary: vocabulary),
+        'the conquering army',
+      );
+      expect(
+        joinPdfLines([
+          'walked north-',
+          'ward',
+        ], vocabulary: const PdfVocabulary({'northward', 'north', 'ward'})),
+        'walked northward',
+      );
+      expect(
+        joinPdfLines([
+          'a fast-',
+          'er pace',
+        ], vocabulary: const PdfVocabulary({'fast', 'er'})),
+        'a faster pace',
+      );
+    });
+
+    test('keeps the hyphen after a prefix ending in the next vowel', () {
+      expect(joinPdfLines(['they co-', 'operate']), 'they co-operate');
+      expect(joinPdfLines(['to re-', 'enter']), 'to re-enter');
+      expect(joinPdfLines(['to re-', 'turn']), 'to return');
+    });
+
     test('joins words broken with U+2010 or a soft hyphen', () {
       // Chrome writes every line-break hyphen as U+2010.
       expect(joinPdfLines(['north\u2010', 'ward']), 'northward');

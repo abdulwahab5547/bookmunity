@@ -192,7 +192,66 @@ class PdfLineBuilder {
       buffer.write(written);
     }
     flush();
-    return mergeDropCaps(lines);
+    return mergeStretchedLines(mergeDropCaps(lines));
+  }
+
+  /// Joins pieces of one line that a wide gap split apart, when the gap is
+  /// only stretched word spacing: a justified line that had to fit a long
+  /// web address or a big word gets gaps several letters wide. A column
+  /// gutter or a table column is a gap at the same place on several lines
+  /// of the page; a stretched line's gaps line up with nothing.
+  static List<PdfTextLine> mergeStretchedLines(List<PdfTextLine> lines) {
+    if (lines.length < 2) return lines;
+    bool sameRow(PdfTextLine a, PdfTextLine b) {
+      final size = math.max(a.size, b.size);
+      return (a.baseline - b.baseline).abs() < size * 0.3 &&
+          b.left > a.right &&
+          (a.size - b.size).abs() < size * 0.2;
+    }
+
+    // Every gap between neighbouring pieces of a row.
+    final gaps = <({int index, double left, double right})>[];
+    for (var i = 0; i + 1 < lines.length; i++) {
+      if (sameRow(lines[i], lines[i + 1])) {
+        gaps.add((index: i, left: lines[i].right, right: lines[i + 1].left));
+      }
+    }
+    if (gaps.isEmpty) return lines;
+    final lonely = <int>{};
+    for (final gap in gaps) {
+      // Gaps on other rows that overlap this one horizontally.
+      final shared = gaps
+          .where(
+            (other) =>
+                other.index != gap.index &&
+                other.left < gap.right &&
+                other.right > gap.left,
+          )
+          .length;
+      if (shared < 2) lonely.add(gap.index);
+    }
+    if (lonely.isEmpty) return lines;
+    final merged = <PdfTextLine>[];
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (merged.isNotEmpty && lonely.contains(i - 1)) {
+        final previous = merged.removeLast();
+        merged.add(
+          PdfTextLine(
+            text: '${previous.text.trimRight()} ${line.text.trimLeft()}',
+            left: previous.left,
+            top: math.max(previous.top, line.top),
+            right: line.right,
+            bottom: math.min(previous.bottom, line.bottom),
+            size: math.max(previous.size, line.size),
+            baseline: previous.baseline,
+          ),
+        );
+      } else {
+        merged.add(line);
+      }
+    }
+    return merged;
   }
 
   /// Joins a drop cap (one big initial set beside the first lines of a
