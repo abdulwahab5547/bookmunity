@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 
 import '../db/app_database.dart';
@@ -101,6 +102,20 @@ class EpubImportService {
     );
   }
 
+  /// Keeps the PDF next to its EPUB, so the reader can open the original
+  /// pages if the conversion got something wrong. Never fails the import.
+  Future<void> _keepOriginal(int? bookId, List<int> pdf) async {
+    if (bookId == null) return;
+    try {
+      final book = await database.findBookById(bookId);
+      final path = book?.filePath;
+      if (path == null || await findOriginalPdf(path) != null) return;
+      await writeOriginalPdf(path, pdf);
+    } catch (error) {
+      debugPrint('Original PDF not kept: $error');
+    }
+  }
+
   static String _epubName(String? filename) => (filename ?? 'book.pdf')
       .replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '.epub');
 
@@ -131,6 +146,7 @@ class EpubImportService {
         sourceUrl: sourceUrl,
         coverUrl: coverUrl,
       );
+      await _keepOriginal(result.bookId, bytes);
       return ImportResult(
         title: result.title,
         duplicate: result.duplicate,
@@ -301,8 +317,10 @@ class EpubImportService {
     String? filename,
     String? sourceUrl,
   }) async {
+    List<int>? pdf;
     if (isPdf(bytes) && !_looksLikeZip(bytes)) {
       // The book came from a PDF (picked or downloaded): convert it again.
+      pdf = bytes;
       bytes = (await convertPdf(bytes, filename: filename)).epub;
       filename = _epubName(filename);
     }
@@ -334,6 +352,14 @@ class EpubImportService {
       // A deleted or file-less row holds this hash; free it.
       await database.releaseFileHash(owner.id);
     }
-    return _reattach(book, destination, hash, coverPath, sourceUrl);
+    final result = await _reattach(
+      book,
+      destination,
+      hash,
+      coverPath,
+      sourceUrl,
+    );
+    if (pdf != null) await _keepOriginal(result.bookId, pdf);
+    return result;
   }
 }

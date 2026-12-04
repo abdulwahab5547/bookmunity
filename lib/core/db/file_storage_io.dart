@@ -5,6 +5,11 @@ import 'package:path_provider/path_provider.dart';
 Future<void> deleteStoredFile(String path) async {
   final file = File(path);
   if (await file.exists()) await file.delete();
+  // A book converted from PDF keeps its original next to it.
+  if (path.endsWith('.epub')) {
+    final original = File(path.replaceFirst(RegExp(r'\.epub$'), '.pdf'));
+    if (await original.exists()) await original.delete();
+  }
 }
 
 /// Finds a book's EPUB and cover on this device. Files are stored by hash

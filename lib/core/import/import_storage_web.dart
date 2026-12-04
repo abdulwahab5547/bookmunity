@@ -21,3 +21,8 @@ Future<String> writeCoverFile(
 Future<List<int>> readStoredBook(String path) {
   throw UnsupportedError('BOOK REFRESH IS NOT AVAILABLE ON WEB STORAGE.');
 }
+
+/// Originals of converted PDFs are not kept on the web.
+Future<void> writeOriginalPdf(String epubPath, List<int> bytes) async {}
+
+Future<String?> findOriginalPdf(String? epubPath) async => null;

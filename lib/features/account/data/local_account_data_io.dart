@@ -11,7 +11,7 @@ import '../../../core/db/database_connection.dart';
 /// files only it used.
 ///
 /// Book files are stored once per device by hash (`books/<hash>.epub`,
-/// `covers/<hash>.*`) and shared between accounts, so a file is kept when
+/// `books/<hash>.pdf` for a converted PDF's original, `covers/<hash>.*`) and shared between accounts, so a file is kept when
 /// any other database on the device (another account, or the signed-out
 /// library) still lists it. If another database can't be read, every book
 /// file is kept, to be safe.
@@ -48,6 +48,8 @@ Future<void> deleteLocalAccountFiles(
       candidates.addAll([?book.filePath, ?book.coverPath]);
       if (hash != null) {
         candidates.add('$root/books/$hash.epub');
+        // The original of a book converted from PDF.
+        candidates.add('$root/books/$hash.pdf');
         final covers = Directory('$root/covers');
         if (covers.existsSync()) {
           for (final cover in covers.listSync()) {

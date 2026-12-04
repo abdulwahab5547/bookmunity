@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/db/app_database.dart';
+import '../../../core/import/import_storage.dart';
 import '../../../core/reader/reader_platform.dart';
 import '../../../core/reader/reader_server.dart';
 import '../../../design/brutal_widgets.dart';
@@ -21,6 +22,7 @@ import '../../social/presentation/share_quote_sheet.dart';
 import '../data/reader_bridge.dart';
 import '../domain/reader_palette.dart';
 import '../domain/reading_session_tracker.dart';
+import 'original_pdf_screen.dart';
 import 'widgets/reader_navigator_sheet.dart';
 import 'widgets/reader_search_sheet.dart';
 import 'widgets/reader_settings_sheet.dart';
@@ -53,6 +55,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   bool _started = false;
   bool _ready = false;
+
+  /// The PDF this book was converted from, when kept on this device.
+  String? _originalPdf;
   bool _locationsReady = false;
   String? _fatalError;
 
@@ -104,6 +109,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         database.books,
       )..where((book) => book.id.equals(widget.book.id))).getSingleOrNull();
       if (fresh != null) _book = fresh;
+      _originalPdf = await findOriginalPdf(_book.filePath);
       if (_book.lastOpenedAt == null && _book.progressPercent == 0) {
         unawaited(ref.read(socialActivityProvider).bookStarted(_book));
       }
@@ -228,6 +234,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     switch (event.name) {
       case 'ready':
         setState(() => _ready = true);
+        if (_originalPdf != null) unawaited(_explainOriginalPdf());
         _tracker.resume(DateTime.now(), percent: _percent);
         // Unpack the bundled dictionary now so the first lookup is instant.
         unawaited(
@@ -357,6 +364,32 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     await checkAchievements(ref);
     if (!mounted) return;
     await ref.read(socialActivityProvider).bookFinished(_book);
+  }
+
+  void _openOriginalPdf() {
+    final path = _originalPdf;
+    if (path == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => OriginalPdfScreen(path: path, title: _book.title),
+      ),
+    );
+  }
+
+  /// Once: converted books can show the PDF's own pages.
+  Future<void> _explainOriginalPdf() async {
+    if (!await shouldExplainOriginalPdf() || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 8),
+        content: const Text(
+          'Converted from PDF. If a page doesn’t look right, the PDF button '
+          'at the top shows the original pages.',
+        ),
+        action: SnackBarAction(label: 'Show', onPressed: _openOriginalPdf),
+      ),
+    );
   }
 
   void _showEndOfBook() {
@@ -836,6 +869,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                               : Icons.bookmark_border,
                         ),
                       ),
+                      if (_originalPdf != null)
+                        IconButton(
+                          tooltip: 'Original PDF pages',
+                          onPressed: _openOriginalPdf,
+                          icon: const Icon(Icons.picture_as_pdf_outlined),
+                        ),
                       IconButton(
                         tooltip: 'Search in book',
                         onPressed: _ready ? () => _openSearch() : null,

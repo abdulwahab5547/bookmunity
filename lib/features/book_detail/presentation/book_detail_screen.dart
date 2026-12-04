@@ -4,12 +4,14 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/db/app_database.dart';
 import '../../../core/import/epub_import_service.dart';
+import '../../../core/import/import_storage.dart';
 import '../../../design/book_cover.dart';
 import '../../../design/brutal_theme.dart';
 import '../../../design/brutal_widgets.dart';
 import '../../../providers/app_providers.dart';
 import '../../achievements/data/achievement_service.dart';
 import '../../highlights/presentation/highlights_screen.dart';
+import '../../reader/presentation/original_pdf_screen.dart';
 import '../../reader/presentation/reader_screen.dart';
 import '../../social/data/social_providers.dart';
 import '../../social/presentation/reviews_section.dart';
@@ -23,6 +25,10 @@ final _bookProvider = StreamProvider.autoDispose.family<Book?, int>((
   yield* database.watchBook(id);
 });
 
+/// The PDF a book was converted from, when kept on this device.
+final _originalPdfProvider = FutureProvider.autoDispose
+    .family<String?, String?>((ref, filePath) => findOriginalPdf(filePath));
+
 class BookDetailScreen extends ConsumerWidget {
   const BookDetailScreen({required this.book, super.key});
 
@@ -34,6 +40,7 @@ class BookDetailScreen extends ConsumerWidget {
     final live = ref.watch(_bookProvider(book.id));
     // Deleted while open: show the last snapshot until the route pops.
     final current = live.valueOrNull ?? book;
+    final original = ref.watch(_originalPdfProvider(current.filePath));
     return Scaffold(
       appBar: BrutalAppBar(
         title: current.title,
@@ -42,6 +49,7 @@ class BookDetailScreen extends ConsumerWidget {
             tooltip: 'More',
             onSelected: (value) => switch (value) {
               'refresh' => _refreshMetadata(context, ref, current),
+              'original' => _openOriginal(context, current),
               'delete' => _delete(context, ref, current),
               _ => null,
             },
@@ -50,6 +58,11 @@ class BookDetailScreen extends ConsumerWidget {
                 const PopupMenuItem(
                   value: 'refresh',
                   child: Text('Refresh metadata'),
+                ),
+              if (original.valueOrNull != null)
+                const PopupMenuItem(
+                  value: 'original',
+                  child: Text('Original PDF pages'),
                 ),
               const PopupMenuItem(value: 'delete', child: Text('Delete book')),
             ],
@@ -181,6 +194,16 @@ class BookDetailScreen extends ConsumerWidget {
     } catch (error) {
       messenger.showSnackBar(SnackBar(content: Text('Refresh failed: $error')));
     }
+  }
+
+  Future<void> _openOriginal(BuildContext context, Book current) async {
+    final path = await findOriginalPdf(current.filePath);
+    if (path == null || !context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => OriginalPdfScreen(path: path, title: current.title),
+      ),
+    );
   }
 
   Future<void> _delete(
