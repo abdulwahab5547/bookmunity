@@ -83,5 +83,9 @@
 	<string>Choose a photo for your Bookmunity profile.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo for your Bookmunity profile.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>

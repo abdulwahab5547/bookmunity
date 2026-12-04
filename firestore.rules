@@ -527,6 +527,19 @@ service cloud.firestore {
         allow delete: if isOwner(ownerUid);
       }
 
+      // Push registrations, one per install (push_messages.dart). Only
+      // the owner reads them; the server sends with the Admin SDK.
+      match /devices/{deviceId} {
+        allow read, delete: if isOwner(ownerUid);
+        allow create, update: if isOwner(ownerUid)
+          && deviceId.matches('^[0-9a-f]{32}$')
+          && incoming().keys().hasOnly(['token', 'platform', 'updatedAt'])
+          && incoming().keys().hasAll(['token', 'platform', 'updatedAt'])
+          && isString(incoming().token, 1, 4096)
+          && incoming().platform in ['android', 'ios']
+          && incoming().updatedAt == request.time;
+      }
+
       match /private/{docId} {
         allow read: if isOwner(ownerUid);
         allow create, update: if isOwner(ownerUid)

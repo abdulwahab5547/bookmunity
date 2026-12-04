@@ -90,7 +90,8 @@ class LocalPhoneNotifications implements PhoneNotifications {
       // Unknown zone name: reminders fall back to UTC offsets.
       debugPrint('Notifications: time zone not set: $error');
     }
-    return await _plugin.initialize(
+    final ready =
+        await _plugin.initialize(
           settings: const InitializationSettings(
             android: AndroidInitializationSettings('ic_notification'),
             iOS: DarwinInitializationSettings(
@@ -102,7 +103,30 @@ class LocalPhoneNotifications implements PhoneNotifications {
           ),
         ) ??
         false;
+    // Push messages from the server use these channels too, and may arrive
+    // before the app has shown anything itself.
+    for (final channel in NotificationChannel.values) {
+      await _android?.createNotificationChannel(
+        AndroidNotificationChannel(
+          channel.id,
+          channel.label,
+          description: channel.description,
+          importance: _importance(channel),
+        ),
+      );
+    }
+    return ready;
   }();
+
+  static Importance _importance(NotificationChannel channel) =>
+      channel == NotificationChannel.friends
+      ? Importance.high
+      : Importance.defaultImportance;
+
+  /// Android tag of a friend alert. Push messages for the same subject carry
+  /// the same tag (and iOS collapse id, the alert id), so whichever arrives
+  /// second replaces the first instead of showing twice.
+  static String friendTag(int id) => 'bm-$id';
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<
@@ -140,16 +164,15 @@ class LocalPhoneNotifications implements PhoneNotifications {
     return options?.isEnabled ?? false;
   }
 
-  NotificationDetails _details(NotificationChannel channel) =>
+  NotificationDetails _details(NotificationChannel channel, {String? tag}) =>
       NotificationDetails(
         android: AndroidNotificationDetails(
           channel.id,
           channel.label,
           channelDescription: channel.description,
           icon: 'ic_notification',
-          importance: channel == NotificationChannel.friends
-              ? Importance.high
-              : Importance.defaultImportance,
+          tag: tag,
+          importance: _importance(channel),
           priority: channel == NotificationChannel.friends
               ? Priority.high
               : Priority.defaultPriority,
@@ -165,11 +188,17 @@ class LocalPhoneNotifications implements PhoneNotifications {
     required NotificationChannel channel,
   }) async {
     if (!await _init()) return;
+    final friends = channel == NotificationChannel.friends;
+    final android = defaultTargetPlatform == TargetPlatform.android;
     await _plugin.show(
-      id: id,
+      // Push messages use the tag with id 0 on Android; match them.
+      id: friends && android ? 0 : id,
       title: title,
       body: body,
-      notificationDetails: _details(channel),
+      notificationDetails: _details(
+        channel,
+        tag: friends && android ? friendTag(id) : null,
+      ),
     );
   }
 

@@ -6,6 +6,7 @@ import '../controllers/auth_controller.dart';
 import '../core/sync/sync_providers.dart';
 import '../design/brand_logo.dart';
 import '../features/account/data/account_deletion_flow.dart';
+import '../features/notifications/push_messages.dart';
 import '../features/social/data/social_models.dart';
 import '../features/social/data/social_providers.dart';
 import '../features/social/presentation/choose_username_screen.dart';
@@ -46,7 +47,10 @@ class _ProfileGate extends ConsumerWidget {
     return switch (status) {
       null || ProfileStatus.loading => const BrandLoading(),
       ProfileStatus.missing => ChooseUsernameScreen(
-        onSignOut: () => AuthController().logout(),
+        onSignOut: () async {
+          await forgetPushDevice(ref);
+          await AuthController().logout();
+        },
       ),
       ProfileStatus.ready || ProfileStatus.unavailable => const HomeShell(),
     };

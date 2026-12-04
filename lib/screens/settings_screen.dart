@@ -9,6 +9,7 @@ import '../features/account/presentation/delete_account_section.dart';
 import '../features/dictionary/dictionaries_screen.dart';
 import '../features/legal/legal_links.dart';
 import '../features/notifications/notification_settings_section.dart';
+import '../features/notifications/push_messages.dart';
 import '../features/plus/presentation/plus_settings_section.dart';
 import '../features/reader/presentation/widgets/reader_settings_sheet.dart';
 import '../features/social/data/social_providers.dart';
@@ -233,6 +234,7 @@ class SettingsScreen extends ConsumerWidget {
     if (confirmed != true) return;
     // Send anything not yet uploaded while the account can still write.
     await flushSync(ref);
+    await forgetPushDevice(ref);
     await AuthController().logout();
     if (context.mounted) {
       Navigator.of(context).popUntil((route) => route.isFirst);

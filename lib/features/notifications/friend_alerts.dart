@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import '../social/data/social_models.dart';
 import '../social/data/social_providers.dart';
 import 'notification_settings.dart';
 import 'phone_notifications.dart';
+import 'push_messages.dart';
 
 /// A notification about friends.
 class FriendAlert {
@@ -111,14 +113,26 @@ class FriendAlertTracker {
       ? 'A reader'
       : '@$username';
 
-  /// Stable ids above the reading reminders' range.
-  static int _id(String kind, String subject) =>
-      1000 + (Object.hash(kind, subject) & 0x3fffffff) % 1000000000;
+  static int _id(String kind, String subject) => alertId(kind, subject);
+}
+
+/// The notification id for alerts about [subject], above the reading
+/// reminders' range. The push server (functions/) computes the same number,
+/// so a push and a local alert about the same thing replace each other:
+/// 32-bit FNV-1a over the UTF-8 bytes of `kind:subject`.
+int alertId(String kind, String subject) {
+  var hash = 0x811c9dc5;
+  for (final byte in utf8.encode('$kind:$subject')) {
+    hash = ((hash ^ byte) * 0x01000193) & 0xffffffff;
+  }
+  return 1000 + hash % 1000000000;
 }
 
 /// Shows friend alerts in the notification panel while the app runs in the
-/// background. In the foreground the app shows them itself. Alerts when the
-/// app is closed need push messages from a server (not set up yet).
+/// background. In the foreground the app shows them itself. When the app is
+/// closed, push messages from the server (push_messages.dart) bring them;
+/// once a push has arrived on this device the server is known to be
+/// sending, and these local alerts stop so nothing shows twice.
 class FriendAlerts {
   FriendAlerts(this._ref);
 
@@ -130,8 +144,12 @@ class FriendAlerts {
   bool Function() inForeground = () =>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
+  /// Tests set this; the app asks [pushActiveProvider].
+  @visibleForTesting
+  late bool Function() pushActive = () => _ref.read(pushActiveProvider);
+
   void handle(List<FriendAlert> alerts) {
-    if (alerts.isEmpty || inForeground()) return;
+    if (alerts.isEmpty || inForeground() || pushActive()) return;
     if (!_ref.read(notificationSettingsProvider).friendAlerts) return;
     final notifications = _ref.read(phoneNotificationsProvider);
     for (final alert in alerts) {

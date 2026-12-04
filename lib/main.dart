@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app_messenger.dart';
@@ -10,6 +11,7 @@ import 'firebase_options.dart';
 import 'design/brutal_theme.dart';
 import 'features/achievements/data/achievement_service.dart';
 import 'features/notifications/friend_alerts.dart';
+import 'features/notifications/push_messages.dart';
 import 'features/notifications/reading_reminders.dart';
 import 'features/plus/data/plus_providers.dart';
 import 'features/social/data/social_providers.dart';
@@ -20,6 +22,9 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await _initializeFirebase();
+  if (pushSupported && Firebase.apps.isNotEmpty) {
+    FirebaseMessaging.onBackgroundMessage(pushBackgroundHandler);
+  }
 
   runApp(
     ProviderScope(
@@ -86,6 +91,7 @@ class BookmunityApp extends ConsumerWidget {
     // Phone notifications: reading reminders and friend alerts.
     ref.listen(readingRemindersProvider, (_, _) {});
     ref.listen(friendAlertsProvider, (_, _) {});
+    ref.listen(pushRegistrationProvider, (_, _) {});
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Bookmunity',

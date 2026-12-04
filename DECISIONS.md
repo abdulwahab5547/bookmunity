@@ -73,12 +73,22 @@ Covers are never uploaded from the phone.
 
 ## Notifications
 
-Notifications are local (flutter_local_notifications); there is no push
-server yet. The daily reading reminder is planned a week ahead and skips
-days the reader already read. Friend alerts (requests, accepted requests,
-comments and reactions on the reader's posts) are shown while the app runs
-in the background, which in practice means Android for a while after
-leaving the app. Alerts with the app closed need Firebase Cloud Messaging
-sent by a Cloud Function, which needs the Blaze plan (and, on iOS, an APNs
-key from a paid Apple developer account).
+The daily reading reminder is local (flutter_local_notifications): planned
+a week ahead, it skips days the reader already read.
 
+Friend alerts (requests, accepted requests, comments, replies and
+reactions) are push messages sent by Cloud Functions in `functions/`
+through Firebase Cloud Messaging, so they arrive with the app closed. Each
+install registers its token in `users/{uid}/devices/{installId}` while
+Friend activity is on and the phone allows notifications, and removes it
+when the switch goes off or the reader signs out. The server checks the
+switch and blocks again before sending, and drops tokens that stopped
+working. Deploying needs the Blaze plan and, for iOS, an APNs key
+(`functions/README.md`).
+
+Until push messages arrive (functions not deployed, or a phone without
+Google services), the app shows the same alerts itself while it runs in
+the background. Both use the same notification id (`alertId`, FNV-1a of
+the subject, computed the same way in Dart and TypeScript), so the
+first push on a device switches the local alerts off and an alert never
+shows twice.

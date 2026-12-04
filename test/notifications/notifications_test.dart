@@ -5,12 +5,18 @@ import 'package:bookmunity/features/notifications/friend_alerts.dart';
 import 'package:bookmunity/features/notifications/notification_settings.dart';
 import 'package:bookmunity/features/notifications/notification_settings_section.dart';
 import 'package:bookmunity/features/notifications/phone_notifications.dart';
+import 'package:bookmunity/features/notifications/push_messages.dart';
 import 'package:bookmunity/features/notifications/reading_reminders.dart';
 import 'package:bookmunity/features/social/data/community_models.dart';
 import 'package:bookmunity/features/social/data/social_models.dart';
+import 'dart:async';
+
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeNotifications implements PhoneNotifications {
   FakeNotifications({this.granted = true});
@@ -43,6 +49,26 @@ class FakeNotifications implements PhoneNotifications {
 
   @override
   Future<void> cancelReminders() async => scheduled = [];
+}
+
+class FakePushTransport implements PushTransport {
+  String? current = 'token-1';
+  final refreshes = StreamController<String>.broadcast();
+
+  @override
+  Future<String?> token() async => current;
+
+  @override
+  Stream<String> get tokenRefresh => refreshes.stream;
+
+  @override
+  Stream<RemoteMessage> get received => const Stream.empty();
+
+  @override
+  Stream<RemoteMessage> get opened => const Stream.empty();
+
+  @override
+  Future<RemoteMessage?> initial() async => null;
 }
 
 Book _book(
@@ -91,6 +117,8 @@ Post _post(String id, {int comments = 0, int hearts = 0, String title = ''}) =>
     );
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('reading reminders', () {
     final evening = DateTime(2026, 12, 3, 18, 30);
 
@@ -230,6 +258,109 @@ void main() {
           .setFriendAlerts(false);
       alerts.handle([alert]);
       expect(notifications.shown, hasLength(1));
+    });
+
+    test('stop once push messages are known to arrive', () {
+      final notifications = FakeNotifications();
+      final container = ProviderContainer(
+        overrides: [
+          phoneNotificationsProvider.overrideWithValue(notifications),
+        ],
+      );
+      addTearDown(container.dispose);
+      final alerts = FriendAlerts(container.read(_refProvider))
+        ..inForeground = () => false;
+      const alert = FriendAlert(1001, 'New comment', 'Someone commented.');
+      alerts.handle([alert]);
+      expect(notifications.shown, hasLength(1));
+      container.read(pushActiveProvider.notifier).state = true;
+      alerts.handle([alert]);
+      expect(notifications.shown, hasLength(1));
+    });
+
+    test('alert ids match the push server (FNV-1a)', () {
+      // The same vectors are tested in functions/.
+      expect(alertId('request', 'abc'), 249507856);
+      expect(alertId('comments', 'post1'), 34437376);
+      expect(alertId('friend', 'uid-ü'), 171971831);
+    });
+  });
+
+  group('push registration', () {
+    late FakeFirebaseFirestore firestore;
+    late FakePushTransport transport;
+    late FakeNotifications notifications;
+    late PushRegistration registration;
+
+    setUp(() {
+      firestore = FakeFirebaseFirestore();
+      transport = FakePushTransport();
+      notifications = FakeNotifications()..asked = 1;
+      registration = PushRegistration(
+        firestore: firestore,
+        transport: transport,
+        notifications: notifications,
+        platform: 'android',
+      );
+    });
+
+    Future<List<Map<String, dynamic>>> devices(String uid) async {
+      final snapshot = await firestore
+          .collection('users')
+          .doc(uid)
+          .collection('devices')
+          .get();
+      return [for (final doc in snapshot.docs) doc.data()];
+    }
+
+    test('registers the device token under the account', () async {
+      await registration.sync(uid: 'me', wanted: true);
+      final saved = await devices('me');
+      expect(saved.single['token'], 'token-1');
+      expect(saved.single['platform'], 'android');
+      final id = await registration.installId();
+      expect(id, matches(RegExp(r'^[0-9a-f]{32}$')));
+      expect(await registration.installId(), id);
+    });
+
+    test('writes again only when the token changes or a week passes', () async {
+      final now = DateTime(2026, 12, 3);
+      await registration.sync(uid: 'me', wanted: true, now: now);
+      final doc = firestore
+          .collection('users')
+          .doc('me')
+          .collection('devices')
+          .doc(await registration.installId());
+      await doc.update({'token': 'tampered'});
+      await registration.sync(uid: 'me', wanted: true, now: now);
+      expect((await doc.get()).data()!['token'], 'tampered');
+      await registration.sync(
+        uid: 'me',
+        wanted: true,
+        now: now.add(const Duration(days: 8)),
+      );
+      expect((await doc.get()).data()!['token'], 'token-1');
+      transport.current = 'token-2';
+      await registration.sync(uid: 'me', wanted: true, now: now);
+      expect((await doc.get()).data()!['token'], 'token-2');
+    });
+
+    test('removed when friend activity is off or permission is gone', () async {
+      await registration.sync(uid: 'me', wanted: true);
+      await registration.sync(uid: 'me', wanted: false);
+      expect(await devices('me'), isEmpty);
+      await registration.sync(uid: 'me', wanted: true);
+      notifications.granted = false;
+      await registration.sync(uid: 'me', wanted: true);
+      expect(await devices('me'), isEmpty);
+    });
+
+    test('signing out forgets only this account', () async {
+      await registration.sync(uid: 'me', wanted: true);
+      await registration.unregister('someone-else');
+      expect(await devices('me'), hasLength(1));
+      await registration.unregister('me');
+      expect(await devices('me'), isEmpty);
     });
   });
 

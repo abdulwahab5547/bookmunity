@@ -62,6 +62,8 @@ class AccountDeletionService {
     'activity',
     // Readers this account blocked (see moderation_providers.dart).
     'blocked',
+    // Push registrations (see push_messages.dart).
+    'devices',
   ];
 
   static const _server = GetOptions(source: Source.server);
